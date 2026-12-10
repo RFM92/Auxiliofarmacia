@@ -1483,6 +1483,11 @@ function toggleDemoHint() {
   if (!base || base.indexOf('localhost') !== -1) return;   // dev: mantem o demo
   const hide = () => { demo.style.display = 'none'; prod.style.display = 'block'; };
   if (typeof fetch !== 'function') return;
+  // 1 tentativa por sessao: evita um 404 no console a cada carga de pagina
+  try {
+    if (sessionStorage.getItem('auxf_api_probe') === '1') return;
+    sessionStorage.setItem('auxf_api_probe', '1');
+  } catch (e) { /* storage bloqueado: segue sem cache */ }
   fetch(base.replace(/\/$/, '') + '/api/health', { method: 'GET' })
     .then((r) => { if (r.ok) hide(); })
     .catch(() => {});   // backend fora do ar: mantem o aviso
