@@ -150,13 +150,33 @@ a:focus-visible, button:focus-visible { outline:3px solid var(--amber); outline-
     } catch (e) {}
   }
 
+  var tentativas = 0;
+  var MAX_TENTATIVAS = 20;   // ~2 min de polling e para
+
   function mostrarPendente(msg) {
     icon.textContent = '⏳';
     icon.className = 'icon';
     title.textContent = 'Pagamento em andamento';
     sub.textContent = msg || 'O gateway ainda não confirmou o pagamento. Se você já pagou, aguarde alguns minutos.';
     statusEl.textContent = 'Aguardando confirmação…';
-    setTimeout(verificar, 6000);
+    tentativas++;
+    if (tentativas < MAX_TENTATIVAS) {
+      setTimeout(verificar, 6000);
+    } else {
+      statusEl.textContent = 'Não foi possível confirmar automaticamente. Verifique no painel do gateway ou fale com o suporte.';
+      sub.textContent = 'Se o pagamento foi feito, o acesso é liberado assim que o gateway confirmar. Recarregue a página para tentar de novo.';
+    }
+  }
+
+  function semPagamento() {
+    icon.textContent = 'ℹ️';
+    icon.className = 'icon';
+    title.textContent = 'Nenhum pagamento para verificar';
+    sub.textContent = 'Esta página confirma um pagamento que você acabou de fazer. Não encontramos nenhum pagamento em aberto nesta sessão.';
+    statusEl.textContent = 'Nada a consultar.';
+    box.style.display = 'block';
+    box.innerHTML = '<a href="checkout.html" style="color:#14b8a6;font-weight:600;">Ir para o checkout →</a>' +
+      ' &nbsp;·&nbsp; <a href="index.html" style="color:#14b8a6;font-weight:600;">Voltar ao início</a>';
   }
 
   async function verificar() {
@@ -177,15 +197,19 @@ a:focus-visible, button:focus-visible { outline:3px solid var(--amber); outline-
       } catch (e) { /* segue para o fallback */ }
     }
 
-    // 2) fallback: consulta o pagamento mais recente do usuario
+    // 2) fallback: so consulta o historico se o usuario estiver autenticado
+    if (!token) { semPagamento(); return; }
     try {
       const r = await fetch(base() + '/api/payments/my', {
-        headers: token ? { 'Authorization': 'Bearer ' + token } : {}
+        headers: { 'Authorization': 'Bearer ' + token }
       });
       if (r.ok) {
         const lista = await r.json();
         const pago = (lista || []).find(p => p.status === 'paid' || p.status === 'confirmed');
         if (pago) { mostrarPago(pago); return; }
+      } else if (r.status === 401 || r.status === 403) {
+        semPagamento();
+        return;
       }
     } catch (e) {}
 
@@ -195,5 +219,15 @@ a:focus-visible, button:focus-visible { outline:3px solid var(--amber); outline-
   verificar();
 })();
 </script>
+
+<!-- Aviso educacional (rodape) -->
+<div role="note" style="max-width:900px;margin:32px auto 8px;padding:14px 18px;
+background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35);
+border-left:4px solid #f59e0b;border-radius:8px;font-size:12.5px;line-height:1.6;">
+  ⚠️ <strong>Conteúdo educacional.</strong> O Auxílio Farmácia
+  <strong>não faz recomendação de uso</strong> e não substitui o julgamento clínico.
+  Confirme sempre a bula vigente da ANVISA e o protocolo local.
+  <strong>Consulte o médico ou o farmacêutico.</strong>
+</div>
 </body>
 </html>
