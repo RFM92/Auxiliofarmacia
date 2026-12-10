@@ -1,6 +1,22 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<script src="config.js"></script>
+<script>
+/* Resolve a URL do backend: 1) config.js, 2) dev local, 3) mesma origem */
+window.AUXF_API_BASE = function () {
+  var cfg = (typeof window !== 'undefined' && window.AUXF_CONFIG) ? window.AUXF_CONFIG : {};
+  if (cfg && cfg.apiBase) {
+    var b = String(cfg.apiBase);
+    while (b.length && b.charAt(b.length - 1) === '/') b = b.slice(0, -1);
+    return b;
+  }
+  if (window.location.origin.indexOf('localhost') !== -1 || window.location.protocol === 'file:') {
+    return 'http://localhost:8000';
+  }
+  return window.location.origin;
+};
+</script>
 <script>// ============================================================
 // AUTH SYNC SIMPLES - COMPATÍVEL COM INDEX E DASHBOARD
 // ============================================================
@@ -1316,7 +1332,7 @@ async function doLogin(e) {
 
   // Fallback demo (se backend offline)
   try {
-    const r = await fetch('http://localhost:8000/api/auth/login', {
+    const r = await fetch(window.AUXF_API_BASE() + '/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password })
@@ -1401,7 +1417,7 @@ async function loadDashboard() {
 
   // Fallback: tenta fetch direto
   try {
-    const r = await fetch('http://localhost:8000/api/admin/stats', {
+    const r = await fetch(window.AUXF_API_BASE() + '/api/admin/stats', {
       headers: { 'Authorization': 'Bearer ' + AUTH_TOKEN }
     });
     if (r.ok) {
@@ -1701,6 +1717,41 @@ function loadAudit() {
   `).join('');
 }
 
+/* Os botoes "Atualizar" e "Exportar CSV" chamavam funcoes que nao existiam
+   (onclick=refreshAudit / exportAuditCSV) — os cliques nao faziam nada. */
+function refreshAudit() {
+  if (typeof loadAudit === 'function') loadAudit();
+  if (typeof toast === 'function') toast('Auditoria atualizada', 'success');
+}
+
+function exportAuditCSV() {
+  var tbody = document.getElementById('auditTbody');
+  if (!tbody || !tbody.rows.length) {
+    if (typeof toast === 'function') toast('Nenhum registro para exportar', 'error');
+    return;
+  }
+  var cabecalho = ['Data/hora', 'Administrador', 'Ação', 'Recurso', 'IP'];
+  var linhas = [cabecalho.join(';')];
+  for (var i = 0; i < tbody.rows.length; i++) {
+    var tds = tbody.rows[i].querySelectorAll('td');
+    var campos = [];
+    for (var j = 0; j < tds.length; j++) {
+      campos.push('"' + (tds[j].innerText || '').trim().replace(/"/g, '""') + '"');
+    }
+    linhas.push(campos.join(';'));
+  }
+  var csv = '\uFEFF' + linhas.join('\n');
+  var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'auditoria-' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  if (typeof toast === 'function') toast('CSV exportado', 'success');
+}
+
 // ========== CONTENT ==========
 function loadContent() {
   // Top medicamentos (demo)
@@ -1836,9 +1887,7 @@ if (AUTH_TOKEN) {
    Conecta frontend ao backend FastAPI real
    =================================================================== */
 
-const API_BASE = window.location.origin.includes('localhost') || window.location.protocol === 'file:'
-  ? 'http://localhost:8000'
-  : window.location.origin;
+const API_BASE = window.AUXF_API_BASE();
 
 const API = {
   base: API_BASE,
@@ -2344,5 +2393,15 @@ window.fetch = async function(url, opts) {
 window.AUXF_API = API;
 console.log('✅ Auxílio Farmácia API client loaded');
 </script>
+
+<!-- Aviso educacional (rodape) -->
+<div role="note" style="max-width:900px;margin:32px auto 8px;padding:14px 18px;
+background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35);
+border-left:4px solid #f59e0b;border-radius:8px;font-size:12.5px;line-height:1.6;">
+  ⚠️ <strong>Conteúdo educacional.</strong> O Auxílio Farmácia
+  <strong>não faz recomendação de uso</strong> e não substitui o julgamento clínico.
+  Confirme sempre a bula vigente da ANVISA e o protocolo local.
+  <strong>Consulte o médico ou o farmacêutico.</strong>
+</div>
 </body>
 </html>
