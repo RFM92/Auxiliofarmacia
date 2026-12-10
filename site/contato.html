@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<script src="config.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Contato - Auxílio Farmácia</title>
@@ -227,20 +228,20 @@ textarea:focus-visible {
       <div class="info-box">
         <h3>✉️ Envie uma Mensagem</h3>
 
-        <form onsubmit="event.preventDefault(); alert('Mensagem enviada! Entraremos em contato em até 24h úteis.'); this.reset();">
+        <form id="formContato" onsubmit="enviarContato(event)">
           <div class="form-group">
             <label>Nome completo</label>
-            <input type="text" required placeholder="Seu nome" aria-label="Seu nome">
+            <input type="text" id="ctNome" name="nome" required placeholder="Seu nome" aria-label="Seu nome">
           </div>
 
           <div class="form-group">
             <label>E-mail</label>
-            <input type="email" required placeholder="seu@email.com" aria-label="seu@email.com">
+            <input type="email" id="ctEmail" name="email" required placeholder="seu@email.com" aria-label="seu@email.com">
           </div>
 
           <div class="form-group">
             <label>Assunto</label>
-            <select required>
+            <select id="ctAssunto" name="assunto" required>
               <option value="">Selecione...</option>
               <option>Suporte técnico</option>
               <option>Dúvida sobre conteúdo</option>
@@ -254,10 +255,11 @@ textarea:focus-visible {
 
           <div class="form-group">
             <label>Mensagem</label>
-            <textarea required placeholder="Descreva sua dúvida, sugestão ou solicitação..."></textarea>
+            <textarea id="ctMensagem" name="mensagem" required placeholder="Descreva sua dúvida, sugestão ou solicitação..."></textarea>
           </div>
 
-          <button type="submit" class="submit-btn">📤 Enviar Mensagem</button>
+          <button type="submit" class="submit-btn">📤 Preparar e-mail</button>
+          <div id="contatoMsg" role="status" aria-live="polite" style="margin-top:12px;font-size:13px;line-height:1.6;"></div>
         </form>
       </div>
     </div>
@@ -268,15 +270,51 @@ textarea:focus-visible {
     <h3>🏢 Sede</h3>
     <p>
       <strong>Auxílio Farmácia LTDA</strong><br>
-      Av. Paulista, 1000 — Sala 1501<br>
-      Bela Vista — São Paulo/SP<br>
-      CEP: 01310-100<br>
-      CNPJ: 00.000.000/0001-00
+      <span style="color:#64748b;">Endereço e CNPJ: dados corporativos pendentes de publicação.</span>
     </p>
   </div>
 
   <a href="index.html" class="back-link">← Voltar ao Início</a>
 </div>
 
+
+<script>
+/**
+ * Formulario de contato: abre o cliente de e-mail do visitante com a mensagem
+ * preenchida. Nao finge envio — nao existe backend de contato ainda.
+ */
+function enviarContato(e) {
+  e.preventDefault();
+  var nome = (document.getElementById('ctNome').value || '').trim();
+  var email = (document.getElementById('ctEmail').value || '').trim();
+  var assunto = (document.getElementById('ctAssunto').value || '').trim();
+  var msg = (document.getElementById('ctMensagem').value || '').trim();
+  var alvo = document.getElementById('contatoMsg');
+  if (!nome || !email || !assunto || !msg) {
+    alvo.textContent = 'Preencha nome, e-mail, assunto e mensagem.';
+    return;
+  }
+  var cfg = (typeof window.AUXF_CONFIG !== 'undefined') ? window.AUXF_CONFIG : {};
+  var destino = (cfg && cfg.supportEmail) ? cfg.supportEmail : 'suporte@auxfarmacia.com.br';
+  var corpo = 'Nome: ' + nome + '\nE-mail: ' + email + '\nAssunto: ' + assunto + '\n\n' + msg;
+  var href = 'mailto:' + destino +
+    '?subject=' + encodeURIComponent('[Contato] ' + assunto) +
+    '&body=' + encodeURIComponent(corpo);
+  try { window.location.href = href; } catch (err) {}
+  alvo.innerHTML = '✅ Abrimos seu aplicativo de e-mail com a mensagem pronta. ' +
+    'Se ele não abriu, envie para <a href="mailto:' + destino + '">' + destino + '</a>.';
+}
+</script>
+
+
+<!-- Aviso educacional (rodape) -->
+<div role="note" style="max-width:900px;margin:32px auto 8px;padding:14px 18px;
+background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35);
+border-left:4px solid #f59e0b;border-radius:8px;font-size:12.5px;line-height:1.6;">
+  ⚠️ <strong>Conteúdo educacional.</strong> O Auxílio Farmácia
+  <strong>não faz recomendação de uso</strong> e não substitui o julgamento clínico.
+  Confirme sempre a bula vigente da ANVISA e o protocolo local.
+  <strong>Consulte o médico ou o farmacêutico.</strong>
+</div>
 </body>
 </html>
