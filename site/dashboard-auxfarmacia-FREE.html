@@ -846,11 +846,16 @@ window.addEventListener('load', function() {
 
     // ---------- helpers ----------
     const baseDe = (u) => { const m = String(u).match(/^\s*([a-zA-Z\u00b5]+)/); return m ? m[1].toLowerCase() : ''; };
-    const semPorKg = (u) => String(u)
-      .replace(/\s*\/\s*kg\b[^,]*/i, '')
-      .replace(/\s*\/\s*m2\b[^,]*/i, '')
-      .replace(/\s*\/\s*m\u00b2\b[^,]*/i, '')
-      .trim();
+    const semPorKg = (u) => {
+      const s = String(u);
+      const sufixo = /\/dose/i.test(s) ? '/dose' : (/\/dia/i.test(s) ? '/dia' : '');
+      const base = s
+        .replace(/\s*\/\s*kg\b[^,]*/i, '')
+        .replace(/\s*\/\s*m2\b[^,]*/i, '')
+        .replace(/\s*\/\s*m\u00b2\b[^,]*/i, '')
+        .trim();
+      return (base + sufixo).trim() || s;
+    };
     const fmt = (n) => (Math.abs(n - Math.round(n)) < 0.005 ? String(Math.round(n)) : n.toFixed(2).replace('.', ','));
     const ORDEM = { g: 1000, mg: 1, mcg: 0.001, '\u00b5g': 0.001 };
 
@@ -1015,10 +1020,21 @@ window.addEventListener('load', function() {
     let volumeMin = '', volumeMax = '';
     const bDose = baseDe(unidade);
     const bConc = (med.conc && med.conc.valor > 0) ? baseDe(med.conc.unidade || '') : '';
-    if (bDose && bConc && (bDose === bConc || (ORDEM[bDose] && ORDEM[bConc]))) {
+    // so existe volume quando a concentracao e por volume (mg/mL, mg/g, mg/5mL)
+    const concUn = (med.conc && med.conc.unidade) ? String(med.conc.unidade) : '';
+    const concLow = concUn.toLowerCase();
+    const concPorVolume = concLow.indexOf('/ml') !== -1 || concLow.indexOf('/g') !== -1;
+    let concValor = (med.conc && med.conc.valor > 0) ? med.conc.valor : 0;
+    // mg/5mL -> mg por mL
+    var iBarra = concUn.indexOf('/');
+    if (iBarra !== -1) {
+      var divisor = parseFloat(concUn.slice(iBarra + 1));
+      if (!isNaN(divisor) && divisor > 0) concValor = concValor / divisor;
+    }
+    if (concPorVolume && bDose && bConc && (bDose === bConc || (ORDEM[bDose] && ORDEM[bConc]))) {
       const f = (ORDEM[bDose] && ORDEM[bConc]) ? (ORDEM[bDose] / ORDEM[bConc]) : 1;
-      volumeMin = (doseMin * f / med.conc.valor).toFixed(2);
-      volumeMax = (doseMax * f / med.conc.valor).toFixed(2);
+      volumeMin = (doseMin * f / concValor).toFixed(2);
+      volumeMax = (doseMax * f / concValor).toFixed(2);
     }
 
     // ---------- limite de dose (unidade-aware) ----------
@@ -1133,7 +1149,7 @@ window.addEventListener('load', function() {
   }
 })();
 </script>
-  <meta name="description" content="Auxílio Farmácia - plataforma educacional com 61 medicamentos, 10 Classes terapêuticas, 9 calculadoras, 2 cursos completos e 7 módulos educacionais para profissionais de farmácia.">
+  <meta name="description" content="Auxílio Farmácia - plataforma educacional com 97 medicamentos, 20 Classes terapêuticas, 9 calculadoras, 2 cursos completos e 7 módulos educacionais para profissionais de farmácia.">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Auxílio Farmácia – Dashboard Pediátrico de Posologia</title>
@@ -8495,7 +8511,7 @@ setTimeout(function() {
   <section class="site-hero">
     <div class="site-hero-inner">
       <h1>O Guia Médico-<span class="accent">Farmacêutico</span> completo do Brasil</h1>
-      <p>61 medicamentos adultos e pediátricos com bulas ANVISA, 9 calculadoras clínicas avançadas (PEWS, PELOD, Parkland), mapas mentais interativos e flashcards. Para médicos, farmacêuticos e profissionais de saúde.</p>
+      <p>97 medicamentos adultos e pediátricos com bulas ANVISA, 9 calculadoras clínicas avançadas (PEWS, PELOD, Parkland), mapas mentais interativos e flashcards. Para médicos, farmacêuticos e profissionais de saúde.</p>
       <div class="site-hero-badges">
         <span class="site-hero-badge"><span class="site-hero-badge-icon">✓</span> Bulas oficiais ANVISA</span>
         <span class="site-hero-badge"><span class="site-hero-badge-icon">✓</span> Calculadoras clínicas</span>
@@ -8588,7 +8604,7 @@ setTimeout(function() {
               <button type="button" class="tab-btn" data-tab="tabFluxos">Fluxogramas</button>
               <button type="button" class="tab-btn" data-tab="tabAvancadas">Calculadoras Avançadas</button>
               <button type="button" class="tab-btn" data-tab="tabComparador">Comparador de Classes</button>
-              <button type="button" class="tab-btn" data-tab="tabCasos">Casos Clínicos</button>
+              <button type="button" class="tab-btn" data-tab="tabCasos">Cursos</button>
               <button type="button" class="tab-btn" data-tab="tabInteracoes">Interações</button>
               <button type="button" class="tab-btn" data-tab="tabVisual">Aprendizado Visual</button>
               
@@ -16707,81 +16723,9 @@ function calcularAntropometria(peso, altura, idadeMeses, sexo, perimetroCefalico
 
 
 // ============== MEDICAMENTOS TÓPICOS E OFTALMOLÓGICOS ==============
-const MEDS_TOPICOS = [
-  {
-    id: 'tobramicina_colirio',
-    nome: 'Tobramicina colírio (0,3%)',
-    classe: 'Oftalmológicos',
-    subclasse: 'Antibiótico aminoglicosídeo tópico',
-    status: 'usual',
-    concentracao: { valor: 3, unidade: 'mg/mL', base: 'tobramicina' },
-    idadeMin: 1,
-    idadeMax: 18,
-    indicacoes: ['Conjuntivite bacteriana', 'Blefarite', 'Profilaxia pós-cirurgia ocular'],
-    regimens: [
-      { rotulo: 'Conjuntivite', freq: '4/4h ou 6/6h', duracao: '5-7 dias', dosePorKg: { fixo: '1-2 gotas 4-6x/dia' } }
-    ],
-    alertas: ['Suspender se não melhorar em 48h', 'Pode causar irritação local'],
-    fontes: ['bulario_anvisa', 'who_emc'],
-    diferencial: 'Aminoglicosídeo tópico para infecções oculares superficiais.'
-  },
-  {
-    id: 'cetirizina',
-    nome: 'Cetirizina (Zyrtec) 1 mg/mL sol oral ou 10 mg comp',
-    classe: 'Alergia e corticoides',
-    subclasse: 'Anti-histamínico H1 de 2ª geração',
-    status: 'usual',
-    concentracao: { valor: 1, unidade: 'mg/mL', base: 'cetirizina' },
-    idadeMin: 0.5,
-    idadeMax: 18,
-    indicacoes: ['Rinite alérgica', 'Urticária', 'Dermatite atópica (adjunto)', 'Conjuntivite alérgica'],
-    regimens: [
-      {
-        rotulo: '6 meses a 2 anos',
-        freq: '12/12h VO',
-        duracao: 'Conforme necessidade',
-        dosePorKg: { min: 0.25, max: 0.25, unit: 'mg/kg/dose', divisor: 1, freq: '12/12h' },
-        maxDose: 2.5
-      },
-      {
-        rotulo: '2-5 anos',
-        freq: '12/12h VO',
-        duracao: 'Conforme necessidade',
-        dosePorKg: { min: 0.25, max: 0.25, unit: 'mg/kg/dose', divisor: 1, freq: '12/12h' },
-        maxDose: 5
-      },
-      {
-        rotulo: 'Acima de 6 anos',
-        freq: '24/24h VO',
-        duracao: 'Conforme necessidade',
-        dosePorKg: { fixo: 10, unit: 'mg/dia' }
-      }
-    ],
-    alertas: ['Sonolência leve', 'Boca seca', 'Raramente cefaleia'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
-    diferencial: 'Anti-histamínico de 2ª geração; menor sedação que os de 1ª geração.'
-  }
-];
 
-const MEDS_DERMICOS = [
-  {
-    id: 'hidrocortisona_creme',
-    nome: 'Hidrocortisona creme 1%',
-    classe: 'Dermatológicos',
-    subclasse: 'Corticoide tópico (baixa potência)',
-    status: 'usual',
-    concentracao: { valor: 10, unidade: 'mg/g', base: 'hidrocortisona' },
-    idadeMin: 0,
-    idadeMax: 18,
-    indicacoes: ['Dermatite atópica leve', 'Dermatite de contato', 'Eczema'],
-    regimens: [
-      { rotulo: 'Aplicar 2x/dia', freq: '12/12h tópico', duracao: '7-14 dias', dosePorKg: { fixo: 'Camada fina na área afetada' } }
-    ],
-    alertas: ['Não usar em face/genitália por tempo prolongado', 'Supressão adrenal com uso extenso', 'Evitar em < 2 anos por tempo prolongado'],
-    fontes: ['bulario_anvisa', 'who_emc', 'aap'],
-    diferencial: 'Corticoide tópico de baixa potência, ideal para áreas sensíveis e crianças pequenas.'
-  }
-];
+
+
 
 // ============================================================
 // INTEGRAÇÃO - Funções que conectam tudo ao DOM
@@ -17511,1326 +17455,2692 @@ const CASOS_CLINICOS = [
 // ============================================================
 
 const MEDS_DROGARIA = [
-  // ========== ESTATINAS ==========
+  {
+    id: 'tobramicina_colirio',
+    originalId: 1000,
+    nome: 'Tobramicina colírio (0,3%)',
+    classe: 'Oftalmológicos',
+    subclasse: 'Antibiótico aminoglicosídeo tópico',
+    indicacoes: [
+      'Conjuntivite bacteriana',
+      'Blefarite',
+      'Profilaxia pós-cirurgia ocular'
+    ],
+    status: 'ok',
+    diferencial: 'Aminoglicosídeo tópico para infecções oculares superficiais.',
+    alertas: [
+      'Suspender se não melhorar em 48h',
+      'Pode causar irritação local'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc'
+    ],
+    regimens: [
+      {
+        rotulo: 'Conjuntivite',
+        freq: '4/4h ou 6/6h',
+        duracao: '5-7 dias',
+        tipo: 'local',
+        local: '1-2 gotas 4-6x/dia',
+        tomas: 6
+      }
+    ],
+    conc: {
+      valor: 3,
+      unidade: 'mg/mL',
+      base: 'tobramicina'
+    },
+    idadeMinMeses: 12
+  },
+  {
+    id: 'cetirizina',
+    originalId: 1001,
+    nome: 'Cetirizina (Zyrtec) 1 mg/mL sol oral ou 10 mg comp',
+    classe: 'Alergia e corticoides',
+    subclasse: 'Anti-histamínico H1 de 2ª geração',
+    indicacoes: [
+      'Rinite alérgica',
+      'Urticária',
+      'Dermatite atópica (adjunto)',
+      'Conjuntivite alérgica'
+    ],
+    status: 'ok',
+    diferencial: 'Anti-histamínico de 2ª geração; menor sedação que os de 1ª geração.',
+    alertas: [
+      'Sonolência leve',
+      'Boca seca',
+      'Raramente cefaleia'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
+    regimens: [
+      {
+        rotulo: '6 meses a 2 anos',
+        freq: '12/12h VO',
+        duracao: 'Conforme necessidade',
+        tipo: 'dose',
+        min: 0.25,
+        max: 0.25,
+        unidade: 'mg/kg/dose',
+        tomas: 2,
+        maxDose: 2.5
+      },
+      {
+        rotulo: '2-5 anos',
+        freq: '12/12h VO',
+        duracao: 'Conforme necessidade',
+        tipo: 'dose',
+        min: 0.25,
+        max: 0.25,
+        unidade: 'mg/kg/dose',
+        tomas: 2,
+        maxDose: 5
+      },
+      {
+        rotulo: 'Acima de 6 anos',
+        freq: '24/24h VO',
+        duracao: 'Conforme necessidade',
+        tipo: 'fixo',
+        min: 10,
+        max: 10,
+        unidade: 'mg/dia',
+        tomas: 1
+      }
+    ],
+    conc: {
+      valor: 1,
+      unidade: 'mg/mL',
+      base: 'cetirizina'
+    },
+    idadeMinMeses: 6
+  },
+  {
+    id: 'hidrocortisona_creme',
+    originalId: 1002,
+    nome: 'Hidrocortisona creme 1%',
+    classe: 'Dermatológicos',
+    subclasse: 'Corticoide tópico (baixa potência)',
+    indicacoes: [
+      'Dermatite atópica leve',
+      'Dermatite de contato',
+      'Eczema'
+    ],
+    status: 'ok',
+    diferencial: 'Corticoide tópico de baixa potência, ideal para áreas sensíveis e crianças pequenas.',
+    alertas: [
+      'Não usar em face/genitália por tempo prolongado',
+      'Supressão adrenal com uso extenso',
+      'Evitar em < 2 anos por tempo prolongado'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'aap'
+    ],
+    regimens: [
+      {
+        rotulo: 'Aplicar 2x/dia',
+        freq: '12/12h tópico',
+        duracao: '7-14 dias',
+        tipo: 'local',
+        local: 'Camada fina na área afetada',
+        tomas: 2
+      }
+    ],
+    conc: {
+      valor: 10,
+      unidade: 'mg/g',
+      base: 'hidrocortisona'
+    },
+    idadeMinMeses: 0
+  },
   {
     id: 'sinvastatina',
+    originalId: 1003,
     nome: 'Sinvastatina (Zocor) 20 mg / 40 mg',
     classe: 'Estatinas (inibidores da HMG-CoA redutase)',
     subclasse: 'Lipid-lowering',
-    status: 'usual',
-    concentracao: { valor: 20, unidade: 'mg', base: 'sinvastatina' },
-    idadeMin: 10,
-    idadeMax: 18,
-    indicacoes: ['Hipercolesterolemia primária (LDL > 160 mg/dL)', 'Dislipidemia mista', 'Prevenção secundária cardiovascular', 'Hipercolesterolemia familiar heterozigótica'],
+    indicacoes: [
+      'Hipercolesterolemia primária (LDL > 160 mg/dL)',
+      'Dislipidemia mista',
+      'Prevenção secundária cardiovascular',
+      'Hipercolesterolemia familiar heterozigótica'
+    ],
+    status: 'ok',
+    diferencial: 'Estatina lipofílica de potência moderada. Boa primeira escolha em pediatria pelo perfil de segurança e baixo custo. Metabolismo CYP3A4 (atenção a interações).',
+    alertas: [
+      'Mialgia/rabdomiólise (risco com fibratos)',
+      'Hepatotoxicidade (monitorar TGO/TGP)',
+      'Contraindicada na gestação',
+      'Interage com suco de grapefruit (CYP3A4)'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'aap_2008',
+      'who_emc'
+    ],
     regimens: [
       {
         rotulo: 'Início (10-17 anos)',
         freq: '24/24h VO (à noite)',
         duracao: 'Crônico',
-        dosePorKg: { fixo: 10, max: 40, unit: 'mg/dia', faixa: '10-17 anos' },
+        tipo: 'fixo',
+        min: 10,
+        max: 40,
+        unidade: 'mg/dia',
+        faixa: '10-17 anos',
+        tomas: 1,
         maxDose: 40
       },
       {
         rotulo: 'Ajuste (após 4 semanas)',
         freq: '24/24h VO',
         duracao: 'Conforme resposta',
-        dosePorKg: { min: 20, max: 40, unit: 'mg/dia', divisor: 1, freq: '24/24h' },
+        tipo: 'fixo',
+        min: 20,
+        max: 40,
+        unidade: 'mg/dia',
+        tomas: 1,
         maxDose: 40
       }
     ],
-    alertas: ['Mialgia/rabdomiólise (risco com fibratos)', 'Hepatotoxicidade (monitorar TGO/TGP)', 'Contraindicada na gestação', 'Interage com suco de grapefruit (CYP3A4)'],
-    fontes: ['bulario_anvisa', 'aap_2008', 'who_emc'],
-    diferencial: 'Estatina lipofílica de potência moderada. Boa primeira escolha em pediatria pelo perfil de segurança e baixo custo. Metabolismo CYP3A4 (atenção a interações).',
+    conc: {
+      valor: 20,
+      unidade: 'mg',
+      base: 'sinvastatina'
+    },
+    idadeMinMeses: 120,
     mecanismo: 'Inibe reversivelmente a HMG-CoA redutase, enzima limitante na síntese hepática de colesterol. Reduz LDL em 30-40%, triglicerídeos em 10-20% e aumenta HDL em 5-10%.',
     pk: 'Absorção oral 60-85%, meia-vida 2-3h, mas efeito dura >24h pela inibição enzimática. Metabolismo hepático extenso (CYP3A4). Excreção biliar.',
     eficacia: 'Reduz eventos cardiovasculares em 25-30% em adultos; em crianças, reduz LDL em 30-40% e melhora função endotelial.',
-    contraindicacoes: ['Hepatopatia ativa', 'Gestação e lactação', 'Hipersensibilidade', 'Uso concomitante com itraconazol, eritromicina, claritromicina'],
+    contraindicacoes: [
+      'Hepatopatia ativa',
+      'Gestação e lactação',
+      'Hipersensibilidade',
+      'Uso concomitante com itraconazol, eritromicina, claritromicina'
+    ],
     gravidez: 'Categoria X. Contraindicada na gestação. Mulheres em idade fértil devem usar método contraceptivo eficaz.',
     lactacao: 'Excreção no leite materno documentada. Contraindicada ou suspender aleitamento.',
     pediatria: 'Aprovada para ≥10 anos com hipercolesterolemia familiar heterozigótica. Eficácia e segurança bem estabelecidas.',
-    interacoes: ['inibidores_cyp3a4', 'fibratos', 'amiodarona', 'varfarina', 'suco_grapefruit'],
-    efeitos_adversos: ['Mialgia (5-10%)', 'Cefaleia (2-4%)', 'Constipação (2-3%)', 'Rabdomiólise (rara, <0,01%)', 'Hepatotoxicidade (<1%)'],
+    interacoes: [
+      'inibidores_cyp3a4',
+      'fibratos',
+      'amiodarona',
+      'varfarina',
+      'suco_grapefruit'
+    ],
+    efeitos_adversos: [
+      'Mialgia (5-10%)',
+      'Cefaleia (2-4%)',
+      'Constipação (2-3%)',
+      'Rabdomiólise (rara, <0,01%)',
+      'Hepatotoxicidade (<1%)'
+    ],
     monitorizacao: 'Perfil lipídico em 4-6 semanas, TGO/TGP basal e após 12 semanas. Se mialgia, dosar CPK.',
     custos: 'R$ 15-40/mês (genérico disponível)',
     evidencias: 'Estudo NEJM 2008 (SEAS), Cochrane Review 2017'
   },
   {
     id: 'rosuvastatina',
+    originalId: 1004,
     nome: 'Rosuvastatina (Crestor) 5 mg / 10 mg / 20 mg',
     classe: 'Estatinas (inibidores da HMG-CoA redutase)',
     subclasse: 'Lipid-lowering',
-    status: 'usual',
-    concentracao: { valor: 10, unidade: 'mg', base: 'rosuvastatina' },
-    idadeMin: 6,
-    idadeMax: 18,
-    indicacoes: ['Hipercolesterolemia primária intensa', 'Hipercolesterolemia familiar homozigótica', 'Aterosclerose established', 'Síndrome metabólica'],
+    indicacoes: [
+      'Hipercolesterolemia primária intensa',
+      'Hipercolesterolemia familiar homozigótica',
+      'Aterosclerose established',
+      'Síndrome metabólica'
+    ],
+    status: 'ok',
+    diferencial: 'Estatina de alta potência, mais eficaz que sinvastatina. Menor metabolismo CYP (mais seguro em polifarmácia). Recomendada em hipercolesterolemia familiar.',
+    alertas: [
+      'Mais potente que sinvastatina/atorvastatina',
+      'Pode ser usada em disfunção renal leve-moderada',
+      'Hepatotoxicidade rara',
+      'Rabdomiólise rara'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'fda',
+      'who_emc'
+    ],
     regimens: [
       {
         rotulo: 'Hipercolesterolemia familiar (6-9 anos)',
         freq: '24/24h VO',
         duracao: 'Crônico',
-        dosePorKg: { fixo: 5, max: 10, unit: 'mg/dia' },
+        tipo: 'fixo',
+        min: 5,
+        max: 10,
+        unidade: 'mg/dia',
+        tomas: 1,
         maxDose: 10
       },
       {
         rotulo: '10-17 anos',
         freq: '24/24h VO',
         duracao: 'Crônico',
-        dosePorKg: { min: 5, max: 20, unit: 'mg/dia', divisor: 1, freq: '24/24h' },
+        tipo: 'fixo',
+        min: 5,
+        max: 20,
+        unidade: 'mg/dia',
+        tomas: 1,
         maxDose: 20
       }
     ],
-    alertas: ['Mais potente que sinvastatina/atorvastatina', 'Pode ser usada em disfunção renal leve-moderada', 'Hepatotoxicidade rara', 'Rabdomiólise rara'],
-    fontes: ['bulario_anvisa', 'fda', 'who_emc'],
-    diferencial: 'Estatina de alta potência, mais eficaz que sinvastatina. Menor metabolismo CYP (mais seguro em polifarmácia). Recomendada em hipercolesterolemia familiar.',
+    conc: {
+      valor: 10,
+      unidade: 'mg',
+      base: 'rosuvastatina'
+    },
+    idadeMinMeses: 72,
     mecanismo: 'Inibidor competitivo e seletivo da HMG-CoA redutase. Reduz LDL em 50-60% (dose 20mg).',
     pk: 'Absorção oral 50%, biodisponibilidade absoluta 20%. Meia-vida 19h (longa!). Excreção biliar (90%) e renal (10%). Mínimo metabolismo CYP.',
     eficacia: 'Estudo JUPITER (NEJM 2008): redução de 50% em eventos cardiovasculares. Em crianças, estudo HPSH demonstrou eficácia em hipercolesterolemia familiar.',
-    contraindicacoes: ['Hepatopatia ativa', 'Insuficiência renal grave (clearance <30)', 'Gestação', 'Miopatia'],
+    contraindicacoes: [
+      'Hepatopatia ativa',
+      'Insuficiência renal grave (clearance <30)',
+      'Gestação',
+      'Miopatia'
+    ],
     gravidez: 'Categoria X. Suspensão 1 mês antes de gestação planejada.',
     lactacao: 'Excreção no leite. Não recomendado.',
     pediatria: 'Aprovada pela FDA para ≥6 anos (hipercolesterolemia familiar). Aprovada ANVISA ≥10 anos.',
-    interacoes: ['ciclosporina', 'anticoagulantes', 'antiacidos'],
-    efeitos_adversos: ['Cefaleia (3-6%)', 'Mialgia (2-4%)', 'Constipação (2-3%)', 'Proteinúria transitória (dose-dependente)'],
+    interacoes: [
+      'ciclosporina',
+      'anticoagulantes',
+      'antiacidos'
+    ],
+    efeitos_adversos: [
+      'Cefaleia (3-6%)',
+      'Mialgia (2-4%)',
+      'Constipação (2-3%)',
+      'Proteinúria transitória (dose-dependente)'
+    ],
     monitorizacao: 'Perfil lipídico 4-6 sem, TGO/TGP basal e 12 sem. CPK se mialgia.',
     custos: 'R$ 30-90/mês (algumas apresentações genéricas)',
     evidencias: 'JUPITER Trial (NEJM 2008), HPSH-2017'
   },
   {
     id: 'atorvastatina',
+    originalId: 1005,
     nome: 'Atorvastatina (Lipitor) 10 mg / 20 mg / 40 mg / 80 mg',
     classe: 'Estatinas (inibidores da HMG-CoA redutase)',
     subclasse: 'Lipid-lowering',
-    status: 'usual',
-    concentracao: { valor: 20, unidade: 'mg', base: 'atorvastatina' },
-    idadeMin: 10,
-    idadeMax: 18,
-    indicacoes: ['Hipercolesterolemia primária', 'Hipercolesterolemia familiar heterozigótica', 'Prevenção cardiovascular', 'Dislipidemia mista'],
+    indicacoes: [
+      'Hipercolesterolemia primária',
+      'Hipercolesterolemia familiar heterozigótica',
+      'Prevenção cardiovascular',
+      'Dislipidemia mista'
+    ],
+    status: 'ok',
+    diferencial: 'Estatina de alta potência. Metabolismo CYP3A4 (cuidado com interações). Aprovada em crianças ≥10 anos.',
+    alertas: [
+      'Estatina de alta potência',
+      'Pode reduzir triglicerídeos significativamente',
+      'Mialgia dose-dependente'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'fda',
+      'who_emc'
+    ],
     regimens: [
       {
         rotulo: 'Início (10-17 anos)',
         freq: '24/24h VO (qualquer horário)',
         duracao: 'Crônico',
-        dosePorKg: { fixo: 10, max: 20, unit: 'mg/dia' }
+        tipo: 'fixo',
+        min: 10,
+        max: 20,
+        unidade: 'mg/dia',
+        tomas: 1
       },
       {
         rotulo: 'Ajuste (após 4 semanas)',
         freq: '24/24h VO',
         duracao: 'Conforme resposta',
-        dosePorKg: { min: 10, max: 40, unit: 'mg/dia', divisor: 1, freq: '24/24h' },
+        tipo: 'fixo',
+        min: 10,
+        max: 40,
+        unidade: 'mg/dia',
+        tomas: 1,
         maxDose: 80
       }
     ],
-    alertas: ['Estatina de alta potência', 'Pode reduzir triglicerídeos significativamente', 'Mialgia dose-dependente'],
-    fontes: ['bulario_anvisa', 'fda', 'who_emc'],
-    diferencial: 'Estatina de alta potência. Metabolismo CYP3A4 (cuidado com interações). Aprovada em crianças ≥10 anos.',
+    conc: {
+      valor: 20,
+      unidade: 'mg',
+      base: 'atorvastatina'
+    },
+    idadeMinMeses: 120,
     mecanismo: 'Inibe HMG-CoA redutase. Reduz LDL em 40-60% e triglicerídeos em 20-30%.',
     pk: 'Absorção rápida, biodisponibilidade 14%. Meia-vida 14h. Metabolismo CYP3A4. Excreção biliar.',
     eficacia: 'Estudo TNT (NEJM 2005): maior redução de eventos com atorva 80 vs 10. Em crianças, eficácia comprovada em hipercolesterolemia familiar.',
-    contraindicacoes: ['Hepatopatia ativa', 'Gestação', 'Insuficiência hepática'],
+    contraindicacoes: [
+      'Hepatopatia ativa',
+      'Gestação',
+      'Insuficiência hepática'
+    ],
     gravidez: 'Categoria X.',
     lactacao: 'Não recomendado.',
     pediatria: 'Aprovada ≥10 anos.',
-    interacoes: ['inibidores_cyp3a4', 'digoxina', 'anticoncepcionais_orais'],
-    efeitos_adversos: ['Mialgia (5-8%)', 'Cefaleia (3-5%)', 'Constipação (2-3%)', 'Insônia (1-2%)'],
+    interacoes: [
+      'inibidores_cyp3a4',
+      'digoxina',
+      'anticoncepcionais_orais'
+    ],
+    efeitos_adversos: [
+      'Mialgia (5-8%)',
+      'Cefaleia (3-5%)',
+      'Constipação (2-3%)',
+      'Insônia (1-2%)'
+    ],
     monitorizacao: 'Perfil lipídico 4-6 sem, TGO/TGP, CPK se sintoma.',
     custos: 'R$ 25-80/mês (genérico disponível)',
     evidencias: 'TNT Trial, IDEAL Trial'
   },
   {
     id: 'ezetimiba',
+    originalId: 1006,
     nome: 'Ezetimiba (Ezetrol) 10 mg',
     classe: 'Inibidores da absorção de colesterol',
     subclasse: 'Hipolipemiante',
-    status: 'usual',
-    concentracao: { valor: 10, unidade: 'mg', base: 'ezetimiba' },
-    idadeMin: 10,
-    idadeMax: 18,
-    indicacoes: ['Hipercolesterolemia primária (em associação)', 'Sitosterolemia', 'Intolerância a estatinas', 'Coadjuvante a estatina em dose alta'],
+    indicacoes: [
+      'Hipercolesterolemia primária (em associação)',
+      'Sitosterolemia',
+      'Intolerância a estatinas',
+      'Coadjuvante a estatina em dose alta'
+    ],
+    status: 'ok',
+    diferencial: 'Inibe a absorção intestinal de colesterol. Uso isolado ou em combinação com estatina. Adição reduz LDL em mais 15-20%.',
+    alertas: [
+      'Pode ser associada a estatina para efeito aditivo',
+      'Rara rabdomiólise quando associada a estatina',
+      'Segura em hepatopatia leve'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'fda',
+      'who_emc'
+    ],
     regimens: [
       {
         rotulo: 'Monoterapia ou com estatina',
         freq: '24/24h VO',
         duracao: 'Crônico',
-        dosePorKg: { fixo: 10, unit: 'mg/dia' }
+        tipo: 'fixo',
+        min: 10,
+        max: 10,
+        unidade: 'mg/dia',
+        tomas: 1
       }
     ],
-    alertas: ['Pode ser associada a estatina para efeito aditivo', 'Rara rabdomiólise quando associada a estatina', 'Segura em hepatopatia leve'],
-    fontes: ['bulario_anvisa', 'fda', 'who_emc'],
-    diferencial: 'Inibe a absorção intestinal de colesterol. Uso isolado ou em combinação com estatina. Adição reduz LDL em mais 15-20%.',
+    conc: {
+      valor: 10,
+      unidade: 'mg',
+      base: 'ezetimiba'
+    },
+    idadeMinMeses: 120,
     mecanismo: 'Inibe a proteína NPC1L1 no enterócito, bloqueando a absorção de colesterol e fitoesteróis.',
     pk: 'Absorção rápida, meia-vida 22h. Metabolismo hepático (glucuronidação). Excreção biliar (78%) e renal (11%).',
     eficacia: 'Reduz LDL em 15-20% isoladamente. Em combinação com estatina: redução aditiva de 12-15%.',
-    contraindicacoes: ['Hipersensibilidade', 'Insuficiência hepática grave (com estatina)'],
+    contraindicacoes: [
+      'Hipersensibilidade',
+      'Insuficiência hepática grave (com estatina)'
+    ],
     gravidez: 'Categoria C. Uso com cautela.',
     lactacao: 'Excreção no leite animal. Usar com cautela.',
     pediatria: 'Aprovada ≥10 anos (FDA). ANVISA ≥6 anos com hipercolesterolemia familiar.',
-    interacoes: ['estatinas', 'ciclosporina', 'colestiramina', 'antiacidos'],
-    efeitos_adversos: ['Cefaleia (3-5%)', 'Diarreia (2-4%)', 'Mialgia (2-3%)', 'Infecção respiratória (2-3%)'],
+    interacoes: [
+      'estatinas',
+      'ciclosporina',
+      'colestiramina',
+      'antiacidos'
+    ],
+    efeitos_adversos: [
+      'Cefaleia (3-5%)',
+      'Diarreia (2-4%)',
+      'Mialgia (2-3%)',
+      'Infecção respiratória (2-3%)'
+    ],
     monitorizacao: 'Perfil lipídico 4-6 sem. TGO/TGP se associada a estatina.',
     custos: 'R$ 60-150/mês (sem genérico)',
     evidencias: 'IMPROVE-IT Trial (NEJM 2015), ENHANCE Trial'
   },
-
-  // ========== AINEs ==========
   {
     id: 'diclofenaco',
+    originalId: 1007,
     nome: 'Diclofenaco (Voltaren) 50 mg ou 25 mg/mL gotas',
     classe: 'Analgésicos, antitérmicos e AINEs',
     subclasse: 'AINE não-salicilato',
+    indicacoes: [
+      'Dor pós-operatória',
+      'Artrite idiopática juvenil',
+      'Dor musculoesquelética',
+      'Dismenorreia (adolescentes)'
+    ],
     status: 'restrito',
-    concentracao: { valor: 25, unidade: 'mg/mL', base: 'diclofenaco' },
-    idadeMin: 1,
-    idadeMax: 18,
-    indicacoes: ['Dor pós-operatória', 'Artrite idiopática juvenil', 'Dor musculoesquelética', 'Dismenorreia (adolescentes)'],
+    diferencial: 'AINE com maior potência anti-inflamatória, ideal para AIJ. Mais risco GI que ibuprofeno.',
+    alertas: [
+      'Risco GI (úlcera, sangramento)',
+      'Nefrotóxico em desidratação',
+      'Síndrome de Reye NÃO associada (não é salicilato)',
+      'Evitar em < 1 ano'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
     regimens: [
       {
         rotulo: 'Dor (1-12 anos)',
         freq: '8/8h ou 12/12h VO',
         duracao: 'Curto prazo (3-7 dias)',
-        dosePorKg: { min: 0.5, max: 1, unit: 'mg/kg/dose', divisor: 1, freq: '8-12h' },
+        tipo: 'dose',
+        min: 0.5,
+        max: 1,
+        unidade: 'mg/kg/dose',
+        tomas: 3,
         maxDose: 50
       },
       {
         rotulo: 'AIJ (manutenção)',
         freq: '12/12h ou 24/24h VO',
         duracao: 'Crônico',
-        dosePorKg: { min: 1, max: 3, unit: 'mg/kg/dia', divisor: 2, freq: '12/12h' },
+        tipo: 'dose',
+        min: 1,
+        max: 3,
+        unidade: 'mg/kg/dia',
+        tomas: 2,
         maxDose: 100
       }
     ],
-    alertas: ['Risco GI (úlcera, sangramento)', 'Nefrotóxico em desidratação', 'Síndrome de Reye NÃO associada (não é salicilato)', 'Evitar em < 1 ano'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
-    diferencial: 'AINE com maior potência anti-inflamatória, ideal para AIJ. Mais risco GI que ibuprofeno.',
+    conc: {
+      valor: 25,
+      unidade: 'mg/mL',
+      base: 'diclofenaco'
+    },
+    idadeMinMeses: 12,
     mecanismo: 'Inibe COX-1 e COX-2, reduzindo prostaglandinas. Maior seletividade COX-2 que ibuprofeno.',
     pk: 'Absorção rápida, biodisponibilidade 60%. Meia-vida 1-2h. Metabolismo hepático (CYP2C9). Excreção biliar (65%) e renal (35%).',
     eficacia: 'Anti-inflamatório potente. Em AIJ, eficácia comparável ao naproxeno.',
-    contraindicacoes: ['Úlcera péptica ativa', 'Insuficiência renal/hepática grave', 'Gestação 3° trimestre', 'Pós-operatório de cirurgia cardíaca'],
+    contraindicacoes: [
+      'Úlcera péptica ativa',
+      'Insuficiência renal/hepática grave',
+      'Gestação 3° trimestre',
+      'Pós-operatório de cirurgia cardíaca'
+    ],
     gravidez: 'Categoria C (1-2° trim), D (3° trim). Evitar no 3° trimestre.',
     lactacao: 'Excreção mínima no leite. Uso com cautela.',
     pediatria: 'Aprovado ≥1 ano (gotas) e ≥6 anos (comp). Usar pelo menor tempo possível.',
-    interacoes: ['lítio', 'metotrexato', 'diuréticos', 'ieca', 'anticoagulantes'],
-    efeitos_adversos: ['Dor epigástrica (5-10%)', 'Náusea (3-5%)', 'Cefaleia (3-5%)', 'Tontura (1-3%)', 'Úlcera péptica (1-2%)'],
+    interacoes: [
+      'lítio',
+      'metotrexato',
+      'diuréticos',
+      'ieca',
+      'anticoagulantes'
+    ],
+    efeitos_adversos: [
+      'Dor epigástrica (5-10%)',
+      'Náusea (3-5%)',
+      'Cefaleia (3-5%)',
+      'Tontura (1-3%)',
+      'Úlcera péptica (1-2%)'
+    ],
     monitorizacao: 'Hemograma, função renal, TGO/TGP em uso crônico.',
     custos: 'R$ 8-25/mês (genérico)',
     evidencias: 'Cochrane Review 2017 (AINEs em AIJ)'
   },
   {
     id: 'cetoprofeno',
+    originalId: 1008,
     nome: 'Cetoprofeno (Profenid) 20 mg/mL ou 50 mg/2 mL IM',
     classe: 'Analgésicos, antitérmicos e AINEs',
     subclasse: 'AINE derivado do ácido propiônico',
+    indicacoes: [
+      'Dor aguda',
+      'Dor pós-operatória',
+      'Artrite',
+      'Dismenorreia'
+    ],
     status: 'restrito',
-    concentracao: { valor: 20, unidade: 'mg/mL', base: 'cetoprofeno' },
-    idadeMin: 6,
-    idadeMax: 18,
-    indicacoes: ['Dor aguda', 'Dor pós-operatória', 'Artrite', 'Dismenorreia'],
+    diferencial: 'AINE potente com boa penetração tecidual. Útil em dor pós-operatória.',
+    alertas: [
+      'Risco GI elevado',
+      'Nefrotóxico',
+      'Hepatotoxicidade em uso crônico'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
     regimens: [
       {
         rotulo: 'Antitérmico/Analgesico (≥6 anos)',
         freq: '6/6h ou 8/8h VO',
         duracao: 'Curto prazo',
-        dosePorKg: { min: 0.5, max: 1, unit: 'mg/kg/dose', divisor: 1, freq: '6-8h' },
+        tipo: 'dose',
+        min: 0.5,
+        max: 1,
+        unidade: 'mg/kg/dose',
+        tomas: 4,
         maxDose: 50
       },
       {
         rotulo: 'IM (≥15 anos)',
         freq: '12/12h IM',
         duracao: 'Curto prazo',
-        dosePorKg: { min: 1, max: 2, unit: 'mg/kg/dose', divisor: 1, freq: '12/12h' },
+        tipo: 'dose',
+        min: 1,
+        max: 2,
+        unidade: 'mg/kg/dose',
+        tomas: 2,
         maxDose: 100
       }
     ],
-    alertas: ['Risco GI elevado', 'Nefrotóxico', 'Hepatotoxicidade em uso crônico'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
-    diferencial: 'AINE potente com boa penetração tecidual. Útil em dor pós-operatória.',
+    conc: {
+      valor: 20,
+      unidade: 'mg/mL',
+      base: 'cetoprofeno'
+    },
+    idadeMinMeses: 72,
     mecanismo: 'Inibe COX-1 e COX-2 reversivelmente. Reduz prostaglandinas e tromboxanos.',
     pk: 'Absorção rápida, biodisponibilidade 90%. Meia-vida 2-3h. Metabolismo hepático. Excreção renal (75%) e biliar.',
     eficacia: 'Comparável a outros AINEs. Início de ação mais rápido que naproxeno.',
-    contraindicacoes: ['Úlcera ativa', 'Asma induzida por AINE', 'Insuficiência renal/hepática grave', '< 6 anos'],
+    contraindicacoes: [
+      'Úlcera ativa',
+      'Asma induzida por AINE',
+      'Insuficiência renal/hepática grave',
+      '< 6 anos'
+    ],
     gravidez: 'Categoria B (1-2° trim), D (3° trim).',
     lactacao: 'Excreção mínima. Uso com cautela.',
     pediatria: 'Aprovado ≥6 anos em diversas formulações.',
-    interacoes: ['lítio', 'metotrexato', 'ieca', 'diuréticos', 'anticoagulantes'],
-    efeitos_adversos: ['Dor abdominal (5-10%)', 'Náusea (3-5%)', 'Cefaleia (2-3%)', 'Reação alérgica (1-2%)'],
+    interacoes: [
+      'lítio',
+      'metotrexato',
+      'ieca',
+      'diuréticos',
+      'anticoagulantes'
+    ],
+    efeitos_adversos: [
+      'Dor abdominal (5-10%)',
+      'Náusea (3-5%)',
+      'Cefaleia (2-3%)',
+      'Reação alérgica (1-2%)'
+    ],
     monitorizacao: 'Função renal e hepática em uso crônico.',
     custos: 'R$ 10-30/mês (genérico)',
     evidencias: 'Estudos clínicos em pediatria limitados'
   },
   {
     id: 'nimesulida',
+    originalId: 1009,
     nome: 'Nimesulida (Nisulid) 100 mg comp ou 50 mg/mL susp',
     classe: 'Analgésicos, antitérmicos e AINEs',
     subclasse: 'AINE inibidor seletivo COX-2',
+    indicacoes: [
+      'Dor aguda',
+      'Dismenorreia',
+      'Dor pós-operatória',
+      'Processos inflamatórios'
+    ],
     status: 'restrito',
-    concentracao: { valor: 50, unidade: 'mg/mL', base: 'nimesulida' },
-    idadeMin: 12,
-    idadeMax: 18,
-    indicacoes: ['Dor aguda', 'Dismenorreia', 'Dor pós-operatória', 'Processos inflamatórios'],
+    diferencial: 'AINE com maior risco de hepatotoxicidade. Restrito em vários países europeus. Uso limitado em pediatria.',
+    alertas: [
+      'Hepatotoxicidade (risco de hepatite fulminante)',
+      'NÃO recomendado em < 12 anos na Europa',
+      'Risco de Stevens-Johnson',
+      'Restrito em vários países'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'ema',
+      'who_emc'
+    ],
     regimens: [
       {
         rotulo: 'Dor/Febre (≥12 anos)',
         freq: '12/12h VO',
         duracao: 'Curto prazo (máx 15 dias)',
-        dosePorKg: { min: 1.5, max: 2, unit: 'mg/kg/dose', divisor: 1, freq: '12/12h' },
+        tipo: 'dose',
+        min: 1.5,
+        max: 2,
+        unidade: 'mg/kg/dose',
+        tomas: 2,
         maxDose: 100
       }
     ],
-    alertas: ['Hepatotoxicidade (risco de hepatite fulminante)', 'NÃO recomendado em < 12 anos na Europa', 'Risco de Stevens-Johnson', 'Restrito em vários países'],
-    fontes: ['bulario_anvisa', 'ema', 'who_emc'],
-    diferencial: 'AINE com maior risco de hepatotoxicidade. Restrito em vários países europeus. Uso limitado em pediatria.',
+    conc: {
+      valor: 50,
+      unidade: 'mg/mL',
+      base: 'nimesulida'
+    },
+    idadeMinMeses: 144,
     mecanismo: 'Inibe preferencialmente COX-2 e tem ação sobre neutrófilos e citocinas.',
     pk: 'Absorção rápida, biodisponibilidade 90%. Meia-vida 2-5h. Metabolismo hepático. Excreção renal (70%) e biliar.',
     eficacia: 'Eficácia comparável a outros AINEs. Início de ação 1-2h.',
-    contraindicacoes: ['Hepatopatia', 'Úlcera ativa', 'Insuficiência renal grave', '< 12 anos (EMA)', 'Gestação'],
+    contraindicacoes: [
+      'Hepatopatia',
+      'Úlcera ativa',
+      'Insuficiência renal grave',
+      '< 12 anos (EMA)',
+      'Gestação'
+    ],
     gravidez: 'Contraindicada (categoria X).',
     lactacao: 'Contraindicada.',
     pediatria: 'Uso controverso. ANVISA permite ≥12 anos. EMA contraindicado em < 12 anos.',
-    interacoes: ['anticoagulantes', 'lítio', 'metotrexato', 'outros_aine'],
-    efeitos_adversos: ['Hepatotoxicidade (rara, mas grave)', 'Rash cutâneo (3-5%)', 'Náusea (2-3%)', 'Stevens-Johnson (raro)'],
+    interacoes: [
+      'anticoagulantes',
+      'lítio',
+      'metotrexato',
+      'outros_aine'
+    ],
+    efeitos_adversos: [
+      'Hepatotoxicidade (rara, mas grave)',
+      'Rash cutâneo (3-5%)',
+      'Náusea (2-3%)',
+      'Stevens-Johnson (raro)'
+    ],
     monitorizacao: 'TGO/TGP SEMANAL em uso > 7 dias. Hemograma.',
     custos: 'R$ 8-25/mês (genérico)',
     evidencias: 'EMA review 2007 (restrição em crianças), EMA 2012 (suspensão em < 12 anos)'
   },
   {
     id: 'naproxeno',
+    originalId: 1010,
     nome: 'Naproxeno (Naprosyn) 25 mg/mL susp ou 250-500 mg comp',
     classe: 'Analgésicos, antitérmicos e AINEs',
     subclasse: 'AINE derivado do ácido propiônico',
-    status: 'usual',
-    concentracao: { valor: 25, unidade: 'mg/mL', base: 'naproxeno' },
-    idadeMin: 1,
-    idadeMax: 18,
-    indicacoes: ['Artrite idiopática juvenil (1ª linha)', 'Dor musculoesquelética', 'Febre refratária', 'Dismenorreia'],
+    indicacoes: [
+      'Artrite idiopática juvenil (1ª linha)',
+      'Dor musculoesquelética',
+      'Febre refratária',
+      'Dismenorreia'
+    ],
+    status: 'ok',
+    diferencial: 'AINE de 1ª linha para AIJ. Meia-vida longa permite 2x/dia. Bom perfil GI.',
+    alertas: [
+      'Risco GI',
+      'Evitar em < 1 ano (síndrome de Reye? - não, mas evitar AINEs)',
+      'Nefrotóxico em desidratação'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc',
+      'acr_aij'
+    ],
     regimens: [
       {
         rotulo: 'AIJ (manutenção)',
         freq: '12/12h VO',
         duracao: 'Crônico',
-        dosePorKg: { min: 10, max: 15, unit: 'mg/kg/dia', divisor: 2, freq: '12/12h' },
+        tipo: 'dose',
+        min: 10,
+        max: 15,
+        unidade: 'mg/kg/dia',
+        tomas: 2,
         maxDose: 1000
       },
       {
         rotulo: 'Dor/Febre',
         freq: '8/8h ou 12/12h VO',
         duracao: 'Sintomático',
-        dosePorKg: { min: 5, max: 7, unit: 'mg/kg/dose', divisor: 1, freq: '8-12h' },
+        tipo: 'dose',
+        min: 5,
+        max: 7,
+        unidade: 'mg/kg/dose',
+        tomas: 3,
         maxDose: 500
       }
     ],
-    alertas: ['Risco GI', 'Evitar em < 1 ano (síndrome de Reye? - não, mas evitar AINEs)', 'Nefrotóxico em desidratação'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc', 'acr_aij'],
-    diferencial: 'AINE de 1ª linha para AIJ. Meia-vida longa permite 2x/dia. Bom perfil GI.',
+    conc: {
+      valor: 25,
+      unidade: 'mg/mL',
+      base: 'naproxeno'
+    },
+    idadeMinMeses: 12,
     mecanismo: 'Inibe COX-1 e COX-2 reversivelmente. Reduz prostaglandinas e agregação plaquetária.',
     pk: 'Absorção completa, biodisponibilidade 95%. Meia-vida 12-17h (longa). Metabolismo hepático. Excreção renal (95%).',
     eficacia: '1ª linha em AIJ. Comparável a ibuprofeno com menos doses.',
-    contraindicacoes: ['Úlcera ativa', 'Insuficiência renal grave', 'Asma induzida por AINE', 'Pós-operatório de cirurgia cardíaca'],
+    contraindicacoes: [
+      'Úlcera ativa',
+      'Insuficiência renal grave',
+      'Asma induzida por AINE',
+      'Pós-operatório de cirurgia cardíaca'
+    ],
     gravidez: 'Categoria C (1-2°), D (3°).',
     lactacao: 'Compatível (AAP).',
     pediatria: 'Aprovado ≥1 ano (susp) e ≥12 anos (comp). Uso seguro em lactentes.',
-    interacoes: ['lítio', 'metotrexato', 'ieca', 'diuréticos', 'anticoagulantes', 'aspirina'],
-    efeitos_adversos: ['Dor epigástrica (5-10%)', 'Náusea (3-5%)', 'Cefaleia (3-5%)', 'Edema (1-2%)'],
+    interacoes: [
+      'lítio',
+      'metotrexato',
+      'ieca',
+      'diuréticos',
+      'anticoagulantes',
+      'aspirina'
+    ],
+    efeitos_adversos: [
+      'Dor epigástrica (5-10%)',
+      'Náusea (3-5%)',
+      'Cefaleia (3-5%)',
+      'Edema (1-2%)'
+    ],
     monitorizacao: 'Hemograma, função renal em uso crônico. TGO/TGP.',
     custos: 'R$ 8-20/mês (genérico)',
     evidencias: 'CARRA 2019 (recomendação AIJ), Cochrane 2017'
   },
-
-  // ========== IBP (Inibidores de Bomba de Prótons) ==========
   {
     id: 'pantoprazol',
+    originalId: 1011,
     nome: 'Pantoprazol (Protonix) 20 mg / 40 mg comp ou IV 40 mg',
     classe: 'Gastrointestinais',
     subclasse: 'Inibidor de bomba de prótons (IBP)',
-    status: 'usual',
-    concentracao: { valor: 40, unidade: 'mg', base: 'pantoprazol' },
-    idadeMin: 5,
-    idadeMax: 18,
-    indicacoes: ['DRGE', 'Esofagite erosiva', 'Úlcera péptica', 'Síndrome de Zollinger-Ellison'],
+    indicacoes: [
+      'DRGE',
+      'Esofagite erosiva',
+      'Úlcera péptica',
+      'Síndrome de Zollinger-Ellison'
+    ],
+    status: 'ok',
+    diferencial: 'IBP com menos interações CYP que omeprazol. Boa alternativa em polifarmácia.',
+    alertas: [
+      'Administrar 30-60 min antes do café',
+      'Risco de fratura em uso prolongado',
+      'Deficiência de B12, magnésio e ferro em uso crônico'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
     regimens: [
       {
         rotulo: 'DRGE (≥5 anos)',
         freq: '24/24h VO (jejum)',
         duracao: '4-8 semanas',
-        dosePorKg: { min: 0.5, max: 1, unit: 'mg/kg/dia', divisor: 1, freq: '24/24h' },
+        tipo: 'dose',
+        min: 0.5,
+        max: 1,
+        unidade: 'mg/kg/dia',
+        tomas: 1,
         maxDose: 40
       },
       {
         rotulo: 'Esofagite grave',
         freq: '24/24h VO',
         duracao: '8-12 semanas',
-        dosePorKg: { min: 1, max: 2, unit: 'mg/kg/dia', divisor: 1, freq: '24/24h' },
+        tipo: 'dose',
+        min: 1,
+        max: 2,
+        unidade: 'mg/kg/dia',
+        tomas: 1,
         maxDose: 80
       }
     ],
-    alertas: ['Administrar 30-60 min antes do café', 'Risco de fratura em uso prolongado', 'Deficiência de B12, magnésio e ferro em uso crônico'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
-    diferencial: 'IBP com menos interações CYP que omeprazol. Boa alternativa em polifarmácia.',
+    conc: {
+      valor: 40,
+      unidade: 'mg',
+      base: 'pantoprazol'
+    },
+    idadeMinMeses: 60,
     mecanismo: 'Inibe a H+/K+ ATPase (bomba de prótons) da célula parietal gástrica, reduzindo a secreção ácida.',
     pk: 'Absorção 77%, meia-vida 1-1,5h, mas efeito dura > 24h. Metabolismo hepático (CYP2C19, menor contribuição). Excreção renal (80%) e biliar.',
     eficacia: 'Equivalente ao omeprazol em DRGE e úlcera. Início de ação 1-3h.',
-    contraindicacoes: ['Hipersensibilidade', 'Uso concomitante com rilpivirina'],
+    contraindicacoes: [
+      'Hipersensibilidade',
+      'Uso concomitante com rilpivirina'
+    ],
     gravidez: 'Categoria B.',
     lactacao: 'Excreção no leite animal. Uso com cautela.',
     pediatria: 'Aprovado ≥5 anos. Uso off-label em menores.',
-    interacoes: ['metotrexato', 'warfarin', 'atazanavir', 'clopidogrel'],
-    efeitos_adversos: ['Cefaleia (2-5%)', 'Diarreia (2-4%)', 'Náusea (1-3%)', 'Dor abdominal (1-2%)'],
+    interacoes: [
+      'metotrexato',
+      'warfarin',
+      'atazanavir',
+      'clopidogrel'
+    ],
+    efeitos_adversos: [
+      'Cefaleia (2-5%)',
+      'Diarreia (2-4%)',
+      'Náusea (1-3%)',
+      'Dor abdominal (1-2%)'
+    ],
     monitorizacao: 'B12 e magnésio em uso crônico. Densidade óssea.',
     custos: 'R$ 8-25/mês (genérico)',
     evidencias: 'Cochrane Review 2017 (IBP em pediatria), NASPGHAN 2018'
   },
   {
     id: 'lansoprazol',
+    originalId: 1012,
     nome: 'Lansoprazol (Prazol) 15 mg / 30 mg ou 30 mg ODT',
     classe: 'Gastrointestinais',
     subclasse: 'Inibidor de bomba de prótons (IBP)',
-    status: 'usual',
-    concentracao: { valor: 30, unidade: 'mg', base: 'lansoprazol' },
-    idadeMin: 1,
-    idadeMax: 18,
-    indicacoes: ['DRGE', 'Esofagite erosiva', 'Úlcera péptica', 'Síndrome de Zollinger-Ellison'],
+    indicacoes: [
+      'DRGE',
+      'Esofagite erosiva',
+      'Úlcera péptica',
+      'Síndrome de Zollinger-Ellison'
+    ],
+    status: 'ok',
+    diferencial: 'Único IBP com formulação ODT aprovada para crianças. Boa alternativa a omeprazol.',
+    alertas: [
+      'Cápsulas ODT (orodispersíveis) para crianças que não engolem cápsulas',
+      'Administrar 30 min antes do café',
+      'Fraturas em uso prolongado'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'fda',
+      'who_emc'
+    ],
     regimens: [
       {
         rotulo: 'DRGE (1-11 anos)',
         freq: '24/24h VO (jejum)',
         duracao: '4-12 semanas',
-        dosePorKg: { min: 0.5, max: 1, unit: 'mg/kg/dia', divisor: 1, freq: '24/24h' },
+        tipo: 'dose',
+        min: 0.5,
+        max: 1,
+        unidade: 'mg/kg/dia',
+        tomas: 1,
         maxDose: 30
       },
       {
         rotulo: '≥12 anos',
         freq: '24/24h VO',
         duracao: 'Conforme patologia',
-        dosePorKg: { fixo: 30, unit: 'mg/dia' },
+        tipo: 'fixo',
+        min: 30,
+        max: 30,
+        unidade: 'mg/dia',
+        tomas: 1,
         maxDose: 60
       }
     ],
-    alertas: ['Cápsulas ODT (orodispersíveis) para crianças que não engolem cápsulas', 'Administrar 30 min antes do café', 'Fraturas em uso prolongado'],
-    fontes: ['bulario_anvisa', 'fda', 'who_emc'],
-    diferencial: 'Único IBP com formulação ODT aprovada para crianças. Boa alternativa a omeprazol.',
+    conc: {
+      valor: 30,
+      unidade: 'mg',
+      base: 'lansoprazol'
+    },
+    idadeMinMeses: 12,
     mecanismo: 'Inibe H+/K+ ATPase.',
     pk: 'Absorção 80%, meia-vida 1-2h. Metabolismo hepático (CYP2C19 e CYP3A4). Excreção renal e biliar.',
     eficacia: 'Equivalente ao omeprazol.',
-    contraindicacoes: ['Hipersensibilidade', 'Uso concomitante com rilpivirina'],
+    contraindicacoes: [
+      'Hipersensibilidade',
+      'Uso concomitante com rilpivirina'
+    ],
     gravidez: 'Categoria B.',
     lactacao: 'Compatível.',
     pediatria: 'Aprovado ≥1 ano.',
-    interacoes: ['metotrexato', 'warfarin', 'tacrolimo', 'atazanavir'],
-    efeitos_adversos: ['Cefaleia (3-6%)', 'Diarreia (3-5%)', 'Náusea (2-3%)', 'Constipação (1-2%)'],
+    interacoes: [
+      'metotrexato',
+      'warfarin',
+      'tacrolimo',
+      'atazanavir'
+    ],
+    efeitos_adversos: [
+      'Cefaleia (3-6%)',
+      'Diarreia (3-5%)',
+      'Náusea (2-3%)',
+      'Constipação (1-2%)'
+    ],
     monitorizacao: 'B12, magnésio em uso crônico.',
     custos: 'R$ 10-30/mês (genérico)',
     evidencias: 'FDA pediatric approval, NASPGHAN 2018'
   },
   {
     id: 'esomeprazol',
+    originalId: 1013,
     nome: 'Esomeprazol (Nexium) 20 mg / 40 mg ou 10 mg granulado',
     classe: 'Gastrointestinais',
     subclasse: 'Inibidor de bomba de prótons (IBP)',
-    status: 'usual',
-    concentracao: { valor: 20, unidade: 'mg', base: 'esomeprazol' },
-    idadeMin: 1,
-    idadeMax: 18,
-    indicacoes: ['DRGE', 'Esofagite erosiva', 'Úlcera péptica', 'Síndrome de Zollinger-Ellison'],
+    indicacoes: [
+      'DRGE',
+      'Esofagite erosiva',
+      'Úlcera péptica',
+      'Síndrome de Zollinger-Ellison'
+    ],
+    status: 'ok',
+    diferencial: 'Isômero ativo do omeprazol, com maior biodisponibilidade e meia-vida. Pode ser mais eficaz em metabolizadores rápidos CYP2C19.',
+    alertas: [
+      'É o isômero S do omeprazol (mais biodisponível)',
+      'Administrar 1h antes do café',
+      'Interage com clopidogrel (reduz efeito)'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'fda',
+      'who_emc'
+    ],
     regimens: [
       {
         rotulo: 'DRGE (1-11 anos, < 20 kg)',
         freq: '24/24h VO (jejum)',
         duracao: '4-8 semanas',
-        dosePorKg: { fixo: 10, unit: 'mg/dia' }
+        tipo: 'fixo',
+        min: 10,
+        max: 10,
+        unidade: 'mg/dia',
+        tomas: 1
       },
       {
         rotulo: 'DRGE (≥12 anos ou ≥ 20 kg)',
         freq: '24/24h VO',
         duracao: '4-8 semanas',
-        dosePorKg: { min: 20, max: 40, unit: 'mg/dia', divisor: 1, freq: '24/24h' }
+        tipo: 'fixo',
+        min: 20,
+        max: 40,
+        unidade: 'mg/dia',
+        tomas: 1
       }
     ],
-    alertas: ['É o isômero S do omeprazol (mais biodisponível)', 'Administrar 1h antes do café', 'Interage com clopidogrel (reduz efeito)'],
-    fontes: ['bulario_anvisa', 'fda', 'who_emc'],
-    diferencial: 'Isômero ativo do omeprazol, com maior biodisponibilidade e meia-vida. Pode ser mais eficaz em metabolizadores rápidos CYP2C19.',
+    conc: {
+      valor: 20,
+      unidade: 'mg',
+      base: 'esomeprazol'
+    },
+    idadeMinMeses: 12,
     mecanismo: 'Inibe H+/K+ ATPase.',
     pk: 'Biodisponibilidade 64-90%. Meia-vida 1-1,5h. Metabolismo hepático (CYP2C19). Excreção renal (80%) e biliar.',
     eficacia: 'Levemente superior ao omeprazol em alguns estudos (efeito de 24h mais consistente).',
-    contraindicacoes: ['Hipersensibilidade', 'Uso concomitante com rilpivirina ou clopidogrel'],
+    contraindicacoes: [
+      'Hipersensibilidade',
+      'Uso concomitante com rilpivirina ou clopidogrel'
+    ],
     gravidez: 'Categoria B.',
     lactacao: 'Excreção mínima. Compatível.',
     pediatria: 'Aprovado ≥1 ano.',
-    interacoes: ['clopidogrel', 'metotrexato', 'warfarin', 'diazepam', 'tacrolimo'],
-    efeitos_adversos: ['Cefaleia (5-8%)', 'Diarreia (3-5%)', 'Náusea (2-4%)', 'Dor abdominal (1-3%)'],
+    interacoes: [
+      'clopidogrel',
+      'metotrexato',
+      'warfarin',
+      'diazepam',
+      'tacrolimo'
+    ],
+    efeitos_adversos: [
+      'Cefaleia (5-8%)',
+      'Diarreia (3-5%)',
+      'Náusea (2-4%)',
+      'Dor abdominal (1-3%)'
+    ],
     monitorizacao: 'B12, magnésio em uso crônico.',
     custos: 'R$ 15-40/mês',
     evidencias: 'FDA pediatric, NASPGHAN 2018'
   },
-
-  // ========== ANTI-HIPERTENSIVOS ==========
   {
     id: 'losartana',
+    originalId: 1014,
     nome: 'Losartana (Cozaar) 25 mg / 50 mg / 100 mg comp',
     classe: 'Cardiovasculares',
     subclasse: 'BRA (bloqueador do receptor de angiotensina II)',
-    status: 'usual',
-    concentracao: { valor: 50, unidade: 'mg', base: 'losartana' },
-    idadeMin: 6,
-    idadeMax: 18,
-    indicacoes: ['Hipertensão arterial', 'Proteinúria (nefropatia diabética e DRC)', 'Insuficiência cardíaca'],
+    indicacoes: [
+      'Hipertensão arterial',
+      'Proteinúria (nefropatia diabética e DRC)',
+      'Insuficiência cardíaca'
+    ],
+    status: 'ok',
+    diferencial: 'BRA com maior experiência pediátrica. Efeito antiproteinúrico. Alternativa a IECA quando há tosse.',
+    alertas: [
+      'Hipercalemia',
+      'Tontura (1° dose)',
+      'Angioedema (raro, 0,5%)',
+      'Contraindicada na gestação',
+      'Não usar com IECA'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
     regimens: [
       {
         rotulo: 'Início (6-16 anos)',
         freq: '24/24h VO',
         duracao: 'Conforme resposta',
-        dosePorKg: { min: 0.7, max: 1.4, unit: 'mg/kg/dia', divisor: 1, freq: '24/24h' },
+        tipo: 'dose',
+        min: 0.7,
+        max: 1.4,
+        unidade: 'mg/kg/dia',
+        tomas: 1,
         maxDose: 50
       },
       {
         rotulo: 'Manutenção',
         freq: '24/24h VO',
         duracao: 'Crônico',
-        dosePorKg: { min: 1, max: 1.4, unit: 'mg/kg/dia', divisor: 1, freq: '24/24h' },
+        tipo: 'dose',
+        min: 1,
+        max: 1.4,
+        unidade: 'mg/kg/dia',
+        tomas: 1,
         maxDose: 100
       }
     ],
-    alertas: ['Hipercalemia', 'Tontura (1° dose)', 'Angioedema (raro, 0,5%)', 'Contraindicada na gestação', 'Não usar com IECA'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
-    diferencial: 'BRA com maior experiência pediátrica. Efeito antiproteinúrico. Alternativa a IECA quando há tosse.',
+    conc: {
+      valor: 50,
+      unidade: 'mg',
+      base: 'losartana'
+    },
+    idadeMinMeses: 72,
     mecanismo: 'Bloqueia o receptor AT1 da angiotensina II, reduzindo vasoconstrição e secreção de aldosterona.',
     pk: 'Absorção 33%, biodisponibilidade 25-35%. Metabólito ativo (EXP3174) com meia-vida 6-9h. Excreção biliar (60%) e renal (35%).',
     eficacia: 'Reduz PA em 8-12 mmHg. Reduz proteinúria em 30-40% em nefropatia.',
-    contraindicacoes: ['Gestação (2° e 3° trim)', 'Insuficiência hepática grave', 'Hipercalemia'],
+    contraindicacoes: [
+      'Gestação (2° e 3° trim)',
+      'Insuficiência hepática grave',
+      'Hipercalemia'
+    ],
     gravidez: 'Categoria D (2°/3° trim). Risco de malformações fetais.',
     lactacao: 'Excreção no leite animal. Usar com cautela.',
     pediatria: 'Aprovado ≥6 anos para HAS. Maior evidência em DRC.',
-    interacoes: ['diureticos_poupadores_K', 'ieca', 'aine', 'lítio', 'rifampicina'],
-    efeitos_adversos: ['Tontura (3-5%)', 'Hipercalemia (2-4%)', 'Cefaleia (2-3%)', 'Fadiga (1-2%)'],
+    interacoes: [
+      'diureticos_poupadores_K',
+      'ieca',
+      'aine',
+      'lítio',
+      'rifampicina'
+    ],
+    efeitos_adversos: [
+      'Tontura (3-5%)',
+      'Hipercalemia (2-4%)',
+      'Cefaleia (2-3%)',
+      'Fadiga (1-2%)'
+    ],
     monitorizacao: 'K+ sérico, creatinina. PA.',
     custos: 'R$ 8-30/mês (genérico)',
     evidencias: 'FDA pediatric, ESCAPE Trial 2009'
   },
   {
     id: 'anlodipino',
+    originalId: 1015,
     nome: 'Anlodipino (Norvasc) 5 mg / 10 mg comp',
     classe: 'Cardiovasculares',
     subclasse: 'Bloqueador de canal de cálcio (di-hidropiridínico)',
-    status: 'usual',
-    concentracao: { valor: 5, unidade: 'mg', base: 'anlodipino' },
-    idadeMin: 6,
-    idadeMax: 18,
-    indicacoes: ['Hipertensão arterial', 'Angina estável', 'Fenômeno de Raynaud'],
+    indicacoes: [
+      'Hipertensão arterial',
+      'Angina estável',
+      'Fenômeno de Raynaud'
+    ],
+    status: 'ok',
+    diferencial: 'BCC de longa duração (1x/dia). Sem efeito inotrópico negativo significativo. Bom perfil em adolescentes.',
+    alertas: [
+      'Edema periférico (dose-dependente)',
+      'Taquicardia reflexa (rara)',
+      'Hipotensão dose-dependente'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
     regimens: [
       {
         rotulo: 'HAS (6-17 anos)',
         freq: '24/24h VO',
         duracao: 'Crônico',
-        dosePorKg: { min: 0.1, max: 0.3, unit: 'mg/kg/dia', divisor: 1, freq: '24/24h' },
+        tipo: 'dose',
+        min: 0.1,
+        max: 0.3,
+        unidade: 'mg/kg/dia',
+        tomas: 1,
         maxDose: 10
       }
     ],
-    alertas: ['Edema periférico (dose-dependente)', 'Taquicardia reflexa (rara)', 'Hipotensão dose-dependente'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
-    diferencial: 'BCC de longa duração (1x/dia). Sem efeito inotrópico negativo significativo. Bom perfil em adolescentes.',
+    conc: {
+      valor: 5,
+      unidade: 'mg',
+      base: 'anlodipino'
+    },
+    idadeMinMeses: 72,
     mecanismo: 'Bloqueia canais de Ca2+ tipo L no músculo liso vascular, causando vasodilatação.',
     pk: 'Absorção 90%, biodisponibilidade 64-90%. Meia-vida 30-50h (longa!). Metabolismo hepático. Excreção renal (60%) e biliar.',
     eficacia: 'Reduz PA em 8-15 mmHg. Efeito sustentado 24h.',
-    contraindicacoes: ['Hipersensibilidade', 'Choque cardiogênico', 'Estenose aórtica grave'],
+    contraindicacoes: [
+      'Hipersensibilidade',
+      'Choque cardiogênico',
+      'Estenose aórtica grave'
+    ],
     gravidez: 'Categoria C.',
     lactacao: 'Excreção no leite. Uso com cautela.',
     pediatria: 'Aprovado ≥6 anos.',
-    interacoes: ['simvastatina', 'inibidores_cyp3a4', 'rifampicina'],
-    efeitos_adversos: ['Edema periférico (5-10%)', 'Cefaleia (3-5%)', 'Fadiga (2-4%)', 'Tontura (1-3%)'],
+    interacoes: [
+      'simvastatina',
+      'inibidores_cyp3a4',
+      'rifampicina'
+    ],
+    efeitos_adversos: [
+      'Edema periférico (5-10%)',
+      'Cefaleia (3-5%)',
+      'Fadiga (2-4%)',
+      'Tontura (1-3%)'
+    ],
     monitorizacao: 'PA, FC, função hepática.',
     custos: 'R$ 5-20/mês (genérico)',
     evidencias: 'FDA pediatric approval, AAP 2017'
   },
   {
     id: 'enalapril',
+    originalId: 1016,
     nome: 'Enalapril (Vasotec) 5 mg / 10 mg / 20 mg comp ou sol',
     classe: 'Cardiovasculares',
     subclasse: 'IECA (inibidor da ECA)',
-    status: 'usual',
-    concentracao: { valor: 10, unidade: 'mg', base: 'enalapril' },
-    idadeMin: 1,
-    idadeMax: 18,
-    indicacoes: ['Hipertensão arterial', 'Insuficiência cardíaca', 'Proteinúria (DRC)'],
+    indicacoes: [
+      'Hipertensão arterial',
+      'Insuficiência cardíaca',
+      'Proteinúria (DRC)'
+    ],
+    status: 'ok',
+    diferencial: 'IECA clássico. Pode ser usado em DRC com proteinúria. Cuidado com tosse (migrar para BRA).',
+    alertas: [
+      'Tosse seca (5-10%, principal efeito adverso)',
+      'Hipercalemia',
+      'Angioedema (rara)',
+      'Contraindicada na gestação'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
     regimens: [
       {
         rotulo: 'HAS (1 mês-16 anos)',
         freq: '24/24h VO',
         duracao: 'Crônico',
-        dosePorKg: { min: 0.08, max: 0.6, unit: 'mg/kg/dia', divisor: 1, freq: '24/24h' },
+        tipo: 'dose',
+        min: 0.08,
+        max: 0.6,
+        unidade: 'mg/kg/dia',
+        tomas: 1,
         maxDose: 40
       }
     ],
-    alertas: ['Tosse seca (5-10%, principal efeito adverso)', 'Hipercalemia', 'Angioedema (rara)', 'Contraindicada na gestação'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
-    diferencial: 'IECA clássico. Pode ser usado em DRC com proteinúria. Cuidado com tosse (migrar para BRA).',
+    conc: {
+      valor: 10,
+      unidade: 'mg',
+      base: 'enalapril'
+    },
+    idadeMinMeses: 12,
     mecanismo: 'Inibe a enzima conversora de angiotensina (ECA), reduzindo angiotensina II e bradicinina.',
     pk: 'Pró-fármaco, metabolizado em enalaprilato (ativo). Meia-vida 11h. Excreção renal (60%) e biliar.',
     eficacia: 'Reduz PA em 8-12 mmHg. Reduz proteinúria.',
-    contraindicacoes: ['Gestação (2°/3° trim)', 'Angioedema prévio com IECA', 'Hipercalemia', 'Estenose bilateral de artéria renal'],
+    contraindicacoes: [
+      'Gestação (2°/3° trim)',
+      'Angioedema prévio com IECA',
+      'Hipercalemia',
+      'Estenose bilateral de artéria renal'
+    ],
     gravidez: 'Categoria D (2°/3° trim).',
     lactacao: 'Compatível (AAP).',
     pediatria: 'Aprovado ≥1 mês. Maior experiência em cardiopatias e DRC.',
-    interacoes: ['aine', 'diureticos_poupadores_K', 'lítio', 'suplementos_K'],
-    efeitos_adversos: ['Tosse seca (5-10%)', 'Tontura (3-5%)', 'Hipercalemia (2-4%)', 'Cefaleia (2-3%)', 'Angioedema (0,5%)'],
+    interacoes: [
+      'aine',
+      'diureticos_poupadores_K',
+      'lítio',
+      'suplementos_K'
+    ],
+    efeitos_adversos: [
+      'Tosse seca (5-10%)',
+      'Tontura (3-5%)',
+      'Hipercalemia (2-4%)',
+      'Cefaleia (2-3%)',
+      'Angioedema (0,5%)'
+    ],
     monitorizacao: 'K+, creatinina, PA.',
     custos: 'R$ 5-20/mês (genérico)',
     evidencias: 'FDA pediatric, ESCAPE Trial 2009'
   },
   {
     id: 'hidroclorotiazida',
+    originalId: 1017,
     nome: 'Hidroclorotiazida (Clorana) 25 mg / 50 mg comp',
     classe: 'Cardiovasculares',
     subclasse: 'Diurético tiazídico',
-    status: 'usual',
-    concentracao: { valor: 25, unidade: 'mg', base: 'hidroclorotiazida' },
-    idadeMin: 1,
-    idadeMax: 18,
-    indicacoes: ['Hipertensão arterial', 'Edema (insuficiência cardíaca, síndrome nefrótica)', 'Diabetes insipidus nefrogênico'],
+    indicacoes: [
+      'Hipertensão arterial',
+      'Edema (insuficiência cardíaca, síndrome nefrótica)',
+      'Diabetes insipidus nefrogênico'
+    ],
+    status: 'ok',
+    diferencial: 'Tiazídico clássico. Barato e eficaz. Usar sempre com K+ ou dieta rica em potássio.',
+    alertas: [
+      'Hipocalemia',
+      'Hiponatremia',
+      'Hiperuricemia',
+      'Hiperglicemia',
+      'Hipercalcemia'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
     regimens: [
       {
         rotulo: 'HAS (1-12 anos)',
         freq: '12/12h ou 24/24h VO',
         duracao: 'Crônico',
-        dosePorKg: { min: 1, max: 2, unit: 'mg/kg/dia', divisor: 2, freq: '12/12h' },
+        tipo: 'dose',
+        min: 1,
+        max: 2,
+        unidade: 'mg/kg/dia',
+        tomas: 2,
         maxDose: 50
       },
       {
         rotulo: 'HAS (≥12 anos)',
         freq: '24/24h VO (manhã)',
         duracao: 'Crônico',
-        dosePorKg: { min: 12.5, max: 50, unit: 'mg/dia', divisor: 1, freq: '24/24h' }
+        tipo: 'fixo',
+        min: 12.5,
+        max: 50,
+        unidade: 'mg/dia',
+        tomas: 1
       }
     ],
-    alertas: ['Hipocalemia', 'Hiponatremia', 'Hiperuricemia', 'Hiperglicemia', 'Hipercalcemia'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
-    diferencial: 'Tiazídico clássico. Barato e eficaz. Usar sempre com K+ ou dieta rica em potássio.',
+    conc: {
+      valor: 25,
+      unidade: 'mg',
+      base: 'hidroclorotiazida'
+    },
+    idadeMinMeses: 12,
     mecanismo: 'Inibe o cotransportador Na+/Cl- no túbulo contorcido distal, aumentando excreção de Na+, K+ e água.',
     pk: 'Absorção 50-80%. Meia-vida 6-15h. Excreção renal inalterada.',
     eficacia: 'Reduz PA em 5-10 mmHg. Sinergia com outros anti-hipertensivos.',
-    contraindicacoes: ['Anúria', 'Hipersensibilidade a sulfonamidas', 'Insuficiência renal grave'],
+    contraindicacoes: [
+      'Anúria',
+      'Hipersensibilidade a sulfonamidas',
+      'Insuficiência renal grave'
+    ],
     gravidez: 'Categoria B (1° trim), D (2°/3° trim).',
     lactacao: 'Excreção mínima. Compatível.',
     pediatria: 'Aprovado ≥1 ano.',
-    interacoes: ['digitais', 'lítio', 'aine', 'corticóides'],
-    efeitos_adversos: ['Hipocalemia (5-10%)', 'Hiponatremia (2-5%)', 'Hiperuricemia (2-4%)', 'Hiperglicemia (1-2%)', 'Tontura (1-2%)'],
+    interacoes: [
+      'digitais',
+      'lítio',
+      'aine',
+      'corticóides'
+    ],
+    efeitos_adversos: [
+      'Hipocalemia (5-10%)',
+      'Hiponatremia (2-5%)',
+      'Hiperuricemia (2-4%)',
+      'Hiperglicemia (1-2%)',
+      'Tontura (1-2%)'
+    ],
     monitorizacao: 'K+, Na+, glicose, ácido úrico. PA.',
     custos: 'R$ 3-10/mês (genérico)',
     evidencias: 'AAP 2017 (HAS pediátrica)'
   },
-
-  // ========== ANTIDIABÉTICOS ORAIS ==========
   {
     id: 'metformina',
+    originalId: 1018,
     nome: 'Metformina (Glifage) 500 mg / 850 mg comp ou 500 mg/5 mL sol',
     classe: 'Antidiabéticos',
     subclasse: 'Biguanida',
-    status: 'usual',
-    concentracao: { valor: 500, unidade: 'mg', base: 'metformina' },
-    idadeMin: 10,
-    idadeMax: 18,
-    indicacoes: ['DM2 em adolescentes (≥10 anos)', 'Síndrome do ovário policístico (off-label)', 'Pré-diabetes com IMC elevado'],
+    indicacoes: [
+      'DM2 em adolescentes (≥10 anos)',
+      'Síndrome do ovário policístico (off-label)',
+      'Pré-diabetes com IMC elevado'
+    ],
+    status: 'ok',
+    diferencial: 'Antidiabético oral de 1ª linha em DM2 pediátrica. Promove perda de peso. Risco de acidose lática em IR.',
+    alertas: [
+      'Acidose lática (rara, mas grave)',
+      'Suspender antes de contraste iodado',
+      'Deficiência de B12 em uso crônico',
+      'NÃO usar em insuficiência renal (TFG <30)'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'fda',
+      'who_emc'
+    ],
     regimens: [
       {
         rotulo: 'DM2 (≥10 anos)',
         freq: '12/12h VO (com refeições)',
         duracao: 'Crônico',
-        dosePorKg: { min: 500, max: 2000, unit: 'mg/dia', divisor: 2, freq: '12/12h' },
+        tipo: 'fixo',
+        min: 500,
+        max: 2000,
+        unidade: 'mg/dia',
+        tomas: 2,
         maxDose: 2000
       },
       {
         rotulo: 'Início (titulação)',
         freq: '24/24h VO (jantar)',
         duracao: '1-2 semanas',
-        dosePorKg: { fixo: 500, unit: 'mg/dia à noite' }
+        tipo: 'fixo',
+        min: 500,
+        max: 500,
+        unidade: 'mg/dia',
+        tomas: 1
       }
     ],
-    alertas: ['Acidose lática (rara, mas grave)', 'Suspender antes de contraste iodado', 'Deficiência de B12 em uso crônico', 'NÃO usar em insuficiência renal (TFG <30)'],
-    fontes: ['bulario_anvisa', 'fda', 'who_emc'],
-    diferencial: 'Antidiabético oral de 1ª linha em DM2 pediátrica. Promove perda de peso. Risco de acidose lática em IR.',
+    conc: {
+      valor: 500,
+      unidade: 'mg',
+      base: 'metformina'
+    },
+    idadeMinMeses: 120,
     mecanismo: 'Reduz produção hepática de glicose (gliconeogênese) e aumenta sensibilidade periférica à insulina (ativa AMPK).',
     pk: 'Absorção 50-60%. Meia-vida 4-9h. Excreção renal inalterada (90%). NÃO metabolizada.',
     eficacia: 'Reduz HbA1c em 1-2%. Sem efeito hipoglicemiante em isolado.',
-    contraindicacoes: ['TFG < 30 mL/min', 'Insuficiência hepática', 'Alcoolismo', 'Acidose metabólica', 'Desidratação grave'],
+    contraindicacoes: [
+      'TFG < 30 mL/min',
+      'Insuficiência hepática',
+      'Alcoolismo',
+      'Acidose metabólica',
+      'Desidratação grave'
+    ],
     gravidez: 'Categoria B. Pode ser usada na DMG.',
     lactacao: 'Excreção mínima. Compatível.',
     pediatria: 'Aprovada ≥10 anos para DM2. Uso off-label em SOP e pré-diabetes.',
-    interacoes: ['contraste_iodado', 'diureticos', 'aine', 'cimetidina', 'topiramato'],
-    efeitos_adversos: ['Diarreia (10-25%)', 'Náusea (5-15%)', 'Dor abdominal (3-6%)', 'Gosto metálico (2-3%)'],
+    interacoes: [
+      'contraste_iodado',
+      'diureticos',
+      'aine',
+      'cimetidina',
+      'topiramato'
+    ],
+    efeitos_adversos: [
+      'Diarreia (10-25%)',
+      'Náusea (5-15%)',
+      'Dor abdominal (3-6%)',
+      'Gosto metálico (2-3%)'
+    ],
     monitorizacao: 'HbA1c 3-6 meses. Função renal anual. B12 anual.',
     custos: 'R$ 5-20/mês (genérico)',
     evidencias: 'TODAY Study (NEJM 2012), FDA pediatric 2000'
   },
   {
     id: 'glibenclamida',
+    originalId: 1019,
     nome: 'Glibenclamida (Daonil) 5 mg comp',
     classe: 'Antidiabéticos',
     subclasse: 'Sulfonilureia de 2ª geração',
+    indicacoes: [
+      'DM2 (2ª linha após metformina)',
+      'Diabetes neonatal (forma específica)'
+    ],
     status: 'restrito',
-    concentracao: { valor: 5, unidade: 'mg', base: 'glibenclamida' },
-    idadeMin: 6,
-    idadeMax: 18,
-    indicacoes: ['DM2 (2ª linha após metformina)', 'Diabetes neonatal (forma específica)'],
+    diferencial: 'Sulfonilureia clássica. Risco de hipoglicemia. Uso limitado em pediatria pela metformina.',
+    alertas: [
+      'Hipoglicemia (risco principal)',
+      'Ganho de peso',
+      'Interage com várias drogas (CYP2C9)'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc'
+    ],
     regimens: [
       {
         rotulo: 'DM2 (≥6 anos)',
         freq: '12/12h ou 24/24h VO (antes das refeições)',
         duracao: 'Crônico',
-        dosePorKg: { min: 0.05, max: 0.3, unit: 'mg/kg/dose', divisor: 1, freq: '12-24h' },
+        tipo: 'dose',
+        min: 0.05,
+        max: 0.3,
+        unidade: 'mg/kg/dose',
+        tomas: 2,
         maxDose: 15
       }
     ],
-    alertas: ['Hipoglicemia (risco principal)', 'Ganho de peso', 'Interage com várias drogas (CYP2C9)'],
-    fontes: ['bulario_anvisa', 'who_emc'],
-    diferencial: 'Sulfonilureia clássica. Risco de hipoglicemia. Uso limitado em pediatria pela metformina.',
+    conc: {
+      valor: 5,
+      unidade: 'mg',
+      base: 'glibenclamida'
+    },
+    idadeMinMeses: 72,
     mecanismo: 'Estimula secreção de insulina pelas células β pancreáticas via canais K+ ATP-dependentes.',
     pk: 'Absorção 100%. Meia-vida 10h. Metabolismo hepático (CYP2C9). Excreção renal (50%) e biliar (50%).',
     eficacia: 'Reduz HbA1c em 1-2%. Efeito hipoglicemiante significativo.',
-    contraindicacoes: ['DM1', 'Cetoacidose diabética', 'Insuficiência hepática/renal grave'],
+    contraindicacoes: [
+      'DM1',
+      'Cetoacidose diabética',
+      'Insuficiência hepática/renal grave'
+    ],
     gravidez: 'Categoria C. MUDAR para insulina.',
     lactacao: 'Excreção no leite. Evitar ou suspender aleitamento.',
     pediatria: 'Uso off-label em crianças. Estudo alemão com glibenclamida em DM2.',
-    interacoes: ['miconazol', 'fluconazol', 'aine', 'beta_bloqueadores', 'ieca'],
-    efeitos_adversos: ['Hipoglicemia (10-20%)', 'Ganho de peso (2-3 kg)', 'Náusea (1-3%)', 'Rash (1-2%)'],
+    interacoes: [
+      'miconazol',
+      'fluconazol',
+      'aine',
+      'beta_bloqueadores',
+      'ieca'
+    ],
+    efeitos_adversos: [
+      'Hipoglicemia (10-20%)',
+      'Ganho de peso (2-3 kg)',
+      'Náusea (1-3%)',
+      'Rash (1-2%)'
+    ],
     monitorizacao: 'Glicemia, HbA1c. Função hepática.',
     custos: 'R$ 5-15/mês (genérico)',
     evidencias: 'NEJM 2006 (sulfonilureias em diabetes neonatal)'
   },
-
-  // ========== ANTICOAGULANTES ==========
   {
     id: 'varfarina',
+    originalId: 1020,
     nome: 'Varfarina (Marevan) 1 mg / 5 mg comp',
     classe: 'Hematológicos',
     subclasse: 'Anticoagulante oral (antagonista da vitamina K)',
+    indicacoes: [
+      'Tromboembolismo venoso (TEV)',
+      'Fibrilação atrial',
+      'Prótese valvar mecânica',
+      'Síndrome do anticorpo antifosfolipídeo'
+    ],
     status: 'restrito',
-    concentracao: { valor: 5, unidade: 'mg', base: 'varfarina' },
-    idadeMin: 1,
-    idadeMax: 18,
-    indicacoes: ['Tromboembolismo venoso (TEV)', 'Fibrilação atrial', 'Prótese valvar mecânica', 'Síndrome do anticorpo antifosfolipídeo'],
+    diferencial: 'Anticoagulante oral clássico. Janela terapêutica estreita, exige monitorização de INR. Sensível à dieta (vitamina K).',
+    alertas: [
+      'INR alvo 2-3 (TEV, FA)',
+      'INR alvo 2,5-3,5 (prótese mecânica)',
+      'Múltiplas interações medicamentosas e alimentares',
+      'Antídoto: vitamina K + PCC'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
     regimens: [
       {
         rotulo: 'Início (dose de ataque)',
         freq: '24/24h VO',
         duracao: '2-3 dias até INR alvo',
-        dosePorKg: { min: 0.1, max: 0.2, unit: 'mg/kg/dia', divisor: 1, freq: '24/24h' }
+        tipo: 'dose',
+        min: 0.1,
+        max: 0.2,
+        unidade: 'mg/kg/dia',
+        tomas: 1
       },
       {
         rotulo: 'Manutenção',
         freq: '24/24h VO (mesmo horário)',
         duracao: 'Conforme indicação',
-        dosePorKg: { min: 0.05, max: 0.2, unit: 'mg/kg/dia', divisor: 1, freq: '24/24h' }
+        tipo: 'dose',
+        min: 0.05,
+        max: 0.2,
+        unidade: 'mg/kg/dia',
+        tomas: 1
       }
     ],
-    alertas: ['INR alvo 2-3 (TEV, FA)', 'INR alvo 2,5-3,5 (prótese mecânica)', 'Múltiplas interações medicamentosas e alimentares', 'Antídoto: vitamina K + PCC'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
-    diferencial: 'Anticoagulante oral clássico. Janela terapêutica estreita, exige monitorização de INR. Sensível à dieta (vitamina K).',
+    conc: {
+      valor: 5,
+      unidade: 'mg',
+      base: 'varfarina'
+    },
+    idadeMinMeses: 12,
     mecanismo: 'Inibe a vitamina K epóxido redutase, reduzindo a síntese de fatores de coagulação II, VII, IX e X.',
     pk: 'Absorção 100%. Meia-vida 36-42h. Metabolismo hepático (CYP2C9, CYP3A4). Excreção renal e biliar.',
     eficacia: 'Previne recorrência de TEV em 80-90%. Anticoagulação estável com INR terapêutico.',
-    contraindicacoes: ['Sangramento ativo', 'Gestação (exceto prótese mecânica)', 'Hipertensão grave não controlada', 'Trombocitopenia grave'],
+    contraindicacoes: [
+      'Sangramento ativo',
+      'Gestação (exceto prótese mecânica)',
+      'Hipertensão grave não controlada',
+      'Trombocitopenia grave'
+    ],
     gravidez: 'Categoria X (exceto prótese mecânica com risco de trombose).',
     lactacao: 'Compatível (excreção mínima, sem efeito na coagulação do RN).',
     pediatria: 'Aprovada para uso em crianças. Exige ajuste de dose por peso.',
-    interacoes: ['NÚMERAS', 'antibioticos', 'antifungicos', 'aine', 'amiodarona', 'cimetidina', 'rifampicina', 'alimentos_vit_k'],
-    efeitos_adversos: ['Sangramento (5-10%)', 'Necrose cutânea por proteína C (rara)', 'Síndrome do pé roxo (rara)'],
+    interacoes: [
+      'NÚMERAS',
+      'antibioticos',
+      'antifungicos',
+      'aine',
+      'amiodarona',
+      'cimetidina',
+      'rifampicina',
+      'alimentos_vit_k'
+    ],
+    efeitos_adversos: [
+      'Sangramento (5-10%)',
+      'Necrose cutânea por proteína C (rara)',
+      'Síndrome do pé roxo (rara)'
+    ],
     monitorizacao: 'INR 2-3x/semana no início, depois 1-2x/mês. Hemograma.',
     custos: 'R$ 5-15/mês (genérico)',
     evidencias: 'ISTH 2018 (pediatria), CHEST Guidelines'
   },
   {
     id: 'rivaroxabana',
+    originalId: 1021,
     nome: 'Rivaroxabana (Xarelto) 2,5 mg / 10 mg / 15 mg / 20 mg',
     classe: 'Hematológicos',
     subclasse: 'Anticoagulante oral direto (inibidor do fator Xa)',
+    indicacoes: [
+      'TEV (tratamento e profilaxia secundária)',
+      'Fibrilação atrial (não valvar) - adultos'
+    ],
     status: 'restrito',
-    concentracao: { valor: 20, unidade: 'mg', base: 'rivaroxabana' },
-    idadeMin: 2,
-    idadeMax: 18,
-    indicacoes: ['TEV (tratamento e profilaxia secundária)', 'Fibrilação atrial (não valvar) - adultos'],
+    diferencial: 'DOAC (anticoagulante oral direto). Vantagem: sem necessidade de INR. Estudo EINSTEIN-Jr em pediatria.',
+    alertas: [
+      'NÃO exige monitorização de INR',
+      'Tomar com alimento (aumenta absorção)',
+      'Antídoto: andexanet alfa (off-label em crianças)',
+      'Cuidado em IR'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'fda',
+      'who_emc'
+    ],
     regimens: [
       {
         rotulo: 'TEV pediátrico (≥2 anos, ≥30 kg)',
         freq: '12/12h ou 24/24h VO (com alimento)',
         duracao: '3-12 meses',
-        dosePorKg: { min: 5, max: 20, unit: 'mg/dia', divisor: 2, freq: '12/12h' },
+        tipo: 'fixo',
+        min: 5,
+        max: 20,
+        unidade: 'mg/dia',
+        tomas: 2,
         maxDose: 20
       }
     ],
-    alertas: ['NÃO exige monitorização de INR', 'Tomar com alimento (aumenta absorção)', 'Antídoto: andexanet alfa (off-label em crianças)', 'Cuidado em IR'],
-    fontes: ['bulario_anvisa', 'fda', 'who_emc'],
-    diferencial: 'DOAC (anticoagulante oral direto). Vantagem: sem necessidade de INR. Estudo EINSTEIN-Jr em pediatria.',
+    conc: {
+      valor: 20,
+      unidade: 'mg',
+      base: 'rivaroxabana'
+    },
+    idadeMinMeses: 24,
     mecanismo: 'Inibe seletivamente o fator Xa, reduzindo a formação de trombina.',
     pk: 'Absorção 80-100% (aumenta com alimento). Meia-vida 5-13h. Metabolismo hepático (CYP3A4). Excreção renal (66%) e biliar.',
     eficacia: 'Equivalente à varfarina em TEV. Sem necessidade de monitorização.',
-    contraindicacoes: ['Sangramento ativo', 'Insuficiência hepática grave', 'IR grave (ClCr <15)', 'Gestação'],
+    contraindicacoes: [
+      'Sangramento ativo',
+      'Insuficiência hepática grave',
+      'IR grave (ClCr <15)',
+      'Gestação'
+    ],
     gravidez: 'Contraindicada.',
     lactacao: 'Suspender aleitamento ou o fármaco.',
     pediatria: 'Aprovada ≥2 anos para TEV (estudo EINSTEIN-Jr).',
-    interacoes: ['inibidores_cyp3a4', 'rifampicina', 'antiagregantes', 'aine'],
-    efeitos_adversos: ['Sangramento (5-10%)', 'Anemia (2-3%)', 'Tontura (1-2%)'],
+    interacoes: [
+      'inibidores_cyp3a4',
+      'rifampicina',
+      'antiagregantes',
+      'aine'
+    ],
+    efeitos_adversos: [
+      'Sangramento (5-10%)',
+      'Anemia (2-3%)',
+      'Tontura (1-2%)'
+    ],
     monitorizacao: 'Hemograma. Função renal.',
     custos: 'R$ 100-300/mês (alto custo)',
     evidencias: 'EINSTEIN-Jr (NEJM 2020), FDA pediatric 2021'
   },
-
-  // ========== HORMÔNIOS TIREOIDIANOS ==========
   {
     id: 'levotiroxina',
+    originalId: 1022,
     nome: 'Levotiroxina (Puran T4, Euthyrox) 25-200 mcg comp',
     classe: 'Hormônios',
     subclasse: 'Hormônio tireoidiano (T4 sintético)',
-    status: 'usual',
-    concentracao: { valor: 50, unidade: 'mcg', base: 'levotiroxina' },
-    idadeMin: 0,
-    idadeMax: 18,
-    indicacoes: ['Hipotireoidismo congênito', 'Hipotireoidismo adquirido (tireoidite de Hashimoto)', 'Bócio', 'Supressão de TSH (câncer de tireoide)'],
+    indicacoes: [
+      'Hipotireoidismo congênito',
+      'Hipotireoidismo adquirido (tireoidite de Hashimoto)',
+      'Bócio',
+      'Supressão de TSH (câncer de tireoide)'
+    ],
+    status: 'ok',
+    diferencial: 'Tratamento universal do hipotireoidismo. Dose/kg diminui com a idade. Rastreio neonatal universal no Brasil.',
+    alertas: [
+      'Tomar em jejum (30 min antes do café)',
+      'Interage com vários medicamentos (cálcio, ferro, IBP)',
+      'Ajuste por idade (dose/kg maior em RN)'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc',
+      'ata_pediatria'
+    ],
     regimens: [
       {
         rotulo: 'Hipotireoidismo congênito (recém-nascido)',
         freq: '24/24h VO (30 min antes do café)',
         duracao: 'Vitalício',
-        dosePorKg: { min: 10, max: 15, unit: 'mcg/kg/dia', divisor: 1, freq: '24/24h' }
+        tipo: 'dose',
+        min: 10,
+        max: 15,
+        unidade: 'mcg/kg/dia',
+        tomas: 1
       },
       {
         rotulo: 'Crianças (1-5 anos)',
         freq: '24/24h VO',
         duracao: 'Crônico',
-        dosePorKg: { min: 5, max: 6, unit: 'mcg/kg/dia', divisor: 1, freq: '24/24h' }
+        tipo: 'dose',
+        min: 5,
+        max: 6,
+        unidade: 'mcg/kg/dia',
+        tomas: 1
       },
       {
         rotulo: '6-12 anos',
         freq: '24/24h VO',
         duracao: 'Crônico',
-        dosePorKg: { min: 4, max: 5, unit: 'mcg/kg/dia', divisor: 1, freq: '24/24h' }
+        tipo: 'dose',
+        min: 4,
+        max: 5,
+        unidade: 'mcg/kg/dia',
+        tomas: 1
       },
       {
         rotulo: 'Adolescentes',
         freq: '24/24h VO',
         duracao: 'Crônico',
-        dosePorKg: { min: 2, max: 3, unit: 'mcg/kg/dia', divisor: 1, freq: '24/24h' }
+        tipo: 'dose',
+        min: 2,
+        max: 3,
+        unidade: 'mcg/kg/dia',
+        tomas: 1
       }
     ],
-    alertas: ['Tomar em jejum (30 min antes do café)', 'Interage com vários medicamentos (cálcio, ferro, IBP)', 'Ajuste por idade (dose/kg maior em RN)'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc', 'ata_pediatria'],
-    diferencial: 'Tratamento universal do hipotireoidismo. Dose/kg diminui com a idade. Rastreio neonatal universal no Brasil.',
+    conc: {
+      valor: 50,
+      unidade: 'mcg',
+      base: 'levotiroxina'
+    },
+    idadeMinMeses: 0,
     mecanismo: 'T4 sintético, convertido em T3 nos tecidos. Restaura o metabolismo celular.',
     pk: 'Absorção 50-80% (jejum). Meia-vida 6-7 dias. Metabolismo hepático. Excreção biliar.',
     eficacia: 'Excelente se tomada corretamente. TSH normaliza em 4-6 semanas.',
-    contraindicacoes: ['Hipertireoidismo não tratado', 'Insuficiência adrenal não tratada', 'Infarto agudo do miocárdio recente'],
+    contraindicacoes: [
+      'Hipertireoidismo não tratado',
+      'Insuficiência adrenal não tratada',
+      'Infarto agudo do miocárdio recente'
+    ],
     gravidez: 'Categoria A. Aumentar 30-50% na gestação.',
     lactacao: 'Compatível. Excreção mínima.',
     pediatria: 'Essencial. Triagem neonatal universal. Dose/kg varia muito com a idade.',
-    interacoes: ['calcio', 'ferro', 'antiacidos', 'colestiramina', 'estrogênios', 'anticonvulsivantes'],
-    efeitos_adversos: ['Sinais de hipertireoidismo iatrogênico (palpitação, insônia, perda peso) - se overdose'],
+    interacoes: [
+      'calcio',
+      'ferro',
+      'antiacidos',
+      'colestiramina',
+      'estrogênios',
+      'anticonvulsivantes'
+    ],
+    efeitos_adversos: [
+      'Sinais de hipertireoidismo iatrogênico (palpitação, insônia, perda peso) - se overdose'
+    ],
     monitorizacao: 'T4L e TSH a cada 4-6 semanas no início, depois 3-6 meses.',
     custos: 'R$ 5-15/mês (genérico)',
     evidencias: 'ATA 2014, SBP 2018, NHS newborn screening'
   },
-
-  // ========== ANTIDEPRESSIVOS ==========
   {
     id: 'sertralina',
+    originalId: 1023,
     nome: 'Sertralina (Zoloft) 25 mg / 50 mg / 100 mg comp ou sol 20 mg/mL',
     classe: 'Psiquiátricos',
     subclasse: 'ISRS (inibidor seletivo da recaptação de serotonina)',
+    indicacoes: [
+      'Depressão maior',
+      'TOC',
+      'Transtorno de ansiedade social',
+      'TEPT (≥6 anos)'
+    ],
     status: 'restrito',
-    concentracao: { valor: 50, unidade: 'mg', base: 'sertralina' },
-    idadeMin: 6,
-    idadeMax: 18,
-    indicacoes: ['Depressão maior', 'TOC', 'Transtorno de ansiedade social', 'TEPT (≥6 anos)'],
+    diferencial: 'ISRS de 1ª linha em pediatria. Aprovada ≥6 anos para TOC. Menos interações CYP que fluoxetina.',
+    alertas: [
+      'Ideação suicida em < 25 anos (monitorar)',
+      'Síndrome serotoninérgica (rara)',
+      'Síndrome de descontinuação (meia-vida média)'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
     regimens: [
       {
         rotulo: 'Início (6-12 anos)',
         freq: '24/24h VO (manhã)',
         duracao: 'Conforme resposta (4-6 semanas)',
-        dosePorKg: { fixo: 25, unit: 'mg/dia' }
+        tipo: 'fixo',
+        min: 25,
+        max: 25,
+        unidade: 'mg/dia',
+        tomas: 1
       },
       {
         rotulo: 'Início (13-17 anos)',
         freq: '24/24h VO',
         duracao: 'Conforme resposta',
-        dosePorKg: { fixo: 50, unit: 'mg/dia' }
+        tipo: 'fixo',
+        min: 50,
+        max: 50,
+        unidade: 'mg/dia',
+        tomas: 1
       },
       {
         rotulo: 'Manutenção',
         freq: '24/24h VO',
         duracao: 'Crônico',
-        dosePorKg: { min: 50, max: 200, unit: 'mg/dia', divisor: 1, freq: '24/24h' }
+        tipo: 'fixo',
+        min: 50,
+        max: 200,
+        unidade: 'mg/dia',
+        tomas: 1
       }
     ],
-    alertas: ['Ideação suicida em < 25 anos (monitorar)', 'Síndrome serotoninérgica (rara)', 'Síndrome de descontinuação (meia-vida média)'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
-    diferencial: 'ISRS de 1ª linha em pediatria. Aprovada ≥6 anos para TOC. Menos interações CYP que fluoxetina.',
+    conc: {
+      valor: 50,
+      unidade: 'mg',
+      base: 'sertralina'
+    },
+    idadeMinMeses: 72,
     mecanismo: 'Inibe recaptação de serotonina no neurônio pré-sináptico. Meia-vida 26h (ativa 62-104h).',
     pk: 'Absorção lenta, biodisponibilidade 44%. Meia-vida 26h. Metabolismo hepático (CYP2C19, CYP2D6). Excreção renal e biliar.',
     eficacia: 'Eficaz em depressão e TOC pediátrico (estudos multicêntricos).',
-    contraindicacoes: ['Uso concomitante com IMAO (risco de síndrome serotoninérgica)', 'Hipersensibilidade'],
+    contraindicacoes: [
+      'Uso concomitante com IMAO (risco de síndrome serotoninérgica)',
+      'Hipersensibilidade'
+    ],
     gravidez: 'Categoria C. Usar com cautela.',
     lactacao: 'Excreção no leite. Usar com cautela.',
     pediatria: 'Aprovada ≥6 anos para TOC. Depressão (off-label em < 18).',
-    interacoes: ['IMAO', 'AINEs', 'anticoagulantes', 'triptanos', 'litio', 'tramadol', 'triptofano'],
-    efeitos_adversos: ['Náusea (10-20%)', 'Diarreia (5-10%)', 'Cefaleia (5-10%)', 'Insônia (5-10%)', 'Disfunção sexual (2-5%)'],
+    interacoes: [
+      'IMAO',
+      'AINEs',
+      'anticoagulantes',
+      'triptanos',
+      'litio',
+      'tramadol',
+      'triptofano'
+    ],
+    efeitos_adversos: [
+      'Náusea (10-20%)',
+      'Diarreia (5-10%)',
+      'Cefaleia (5-10%)',
+      'Insônia (5-10%)',
+      'Disfunção sexual (2-5%)'
+    ],
     monitorizacao: 'Sinal de suicídio (1° mês). Função hepática.',
     custos: 'R$ 10-40/mês (genérico)',
     evidencias: 'FDA pediatric (TOC), TADS study'
   },
   {
     id: 'escitalopram',
+    originalId: 1024,
     nome: 'Escitalopram (Cipralex) 10 mg / 20 mg comp ou 10 mg/mL sol',
     classe: 'Psiquiátricos',
     subclasse: 'ISRS',
+    indicacoes: [
+      'Depressão maior',
+      'Transtorno de ansiedade generalizada',
+      'TOC'
+    ],
     status: 'restrito',
-    concentracao: { valor: 10, unidade: 'mg', base: 'escitalopram' },
-    idadeMin: 12,
-    idadeMax: 18,
-    indicacoes: ['Depressão maior', 'Transtorno de ansiedade generalizada', 'TOC'],
+    diferencial: 'Isômero S do citalopram, mais eficaz. ISRS mais \'limpo\' (poucos efeitos colaterais).',
+    alertas: [
+      'Prolongamento QT dose-dependente (10-20 mg/dose)',
+      'Ideação suicida em < 25 anos',
+      'Síndrome de descontinuação'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
     regimens: [
       {
         rotulo: 'Início (≥12 anos)',
         freq: '24/24h VO',
         duracao: 'Conforme resposta',
-        dosePorKg: { fixo: 10, unit: 'mg/dia' }
+        tipo: 'fixo',
+        min: 10,
+        max: 10,
+        unidade: 'mg/dia',
+        tomas: 1
       },
       {
         rotulo: 'Manutenção',
         freq: '24/24h VO',
         duracao: 'Crônico',
-        dosePorKg: { min: 10, max: 20, unit: 'mg/dia', divisor: 1, freq: '24/24h' }
+        tipo: 'fixo',
+        min: 10,
+        max: 20,
+        unidade: 'mg/dia',
+        tomas: 1
       }
     ],
-    alertas: ['Prolongamento QT dose-dependente (10-20 mg/dose)', 'Ideação suicida em < 25 anos', 'Síndrome de descontinuação'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
-    diferencial: 'Isômero S do citalopram, mais eficaz. ISRS mais "limpo" (poucos efeitos colaterais).',
+    conc: {
+      valor: 10,
+      unidade: 'mg',
+      base: 'escitalopram'
+    },
+    idadeMinMeses: 144,
     mecanismo: 'ISRS puro. Meia-vida 27-32h.',
     pk: 'Biodisponibilidade 80%. Meia-vida 27-32h. Metabolismo hepático (CYP2C19, CYP3A4). Excreção renal.',
     eficacia: 'Eficaz em depressão e ansiedade. Início 2-4 semanas.',
-    contraindicacoes: ['Uso concomitante com IMAO', 'QT longo congênito ou adquirido'],
+    contraindicacoes: [
+      'Uso concomitante com IMAO',
+      'QT longo congênito ou adquirido'
+    ],
     gravidez: 'Categoria C.',
     lactacao: 'Compatível (excreção mínima).',
     pediatria: 'Aprovado ≥12 anos.',
-    interacoes: ['IMAO', 'triptanos', 'litio', 'tramadol', 'antiarrítmicos', 'anticoagulantes'],
-    efeitos_adversos: ['Náusea (10-15%)', 'Cefaleia (5-10%)', 'Insônia (5-8%)', 'Prolongamento QT dose-dependente'],
+    interacoes: [
+      'IMAO',
+      'triptanos',
+      'litio',
+      'tramadol',
+      'antiarrítmicos',
+      'anticoagulantes'
+    ],
+    efeitos_adversos: [
+      'Náusea (10-15%)',
+      'Cefaleia (5-10%)',
+      'Insônia (5-8%)',
+      'Prolongamento QT dose-dependente'
+    ],
     monitorizacao: 'ECG basal se dose alta. Sinal de suicídio.',
     custos: 'R$ 15-50/mês (genérico)',
     evidencias: 'FDA pediatric, FDA QT warning 2011'
   },
-
-  // ========== ANTIALÉRGICOS ==========
   {
     id: 'loratadina',
+    originalId: 1025,
     nome: 'Loratadina (Claritin) 1 mg/mL xarope ou 10 mg comp',
     classe: 'Alergia e corticoides',
     subclasse: 'Anti-histamínico H1 de 2ª geração',
-    status: 'usual',
-    concentracao: { valor: 1, unidade: 'mg/mL', base: 'loratadina' },
-    idadeMin: 2,
-    idadeMax: 18,
-    indicacoes: ['Rinite alérgica', 'Urticária', 'Dermatite atópica (adjunto)'],
+    indicacoes: [
+      'Rinite alérgica',
+      'Urticária',
+      'Dermatite atópica (adjunto)'
+    ],
+    status: 'ok',
+    diferencial: 'Anti-H1 de 2ª geração. Menor sedação. 1x/dia.',
+    alertas: [
+      'Mínima sedação',
+      'Cefaleia rara',
+      'Compatível com asma'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
     regimens: [
       {
         rotulo: '2-5 anos',
         freq: '24/24h VO',
         duracao: 'Conforme necessidade',
-        dosePorKg: { fixo: 5, unit: 'mg/dia' }
+        tipo: 'fixo',
+        min: 5,
+        max: 5,
+        unidade: 'mg/dia',
+        tomas: 1
       },
       {
         rotulo: '≥6 anos',
         freq: '24/24h VO',
         duracao: 'Conforme necessidade',
-        dosePorKg: { fixo: 10, unit: 'mg/dia' }
+        tipo: 'fixo',
+        min: 10,
+        max: 10,
+        unidade: 'mg/dia',
+        tomas: 1
       }
     ],
-    alertas: ['Mínima sedação', 'Cefaleia rara', 'Compatível com asma'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
-    diferencial: 'Anti-H1 de 2ª geração. Menor sedação. 1x/dia.',
+    conc: {
+      valor: 1,
+      unidade: 'mg/mL',
+      base: 'loratadina'
+    },
+    idadeMinMeses: 24,
     mecanismo: 'Antagonista H1 seletivo. Não atravessa BHE facilmente.',
     pk: 'Absorção rápida, biodisponibilidade variável. Meia-vida 8-14h. Metabolismo hepático (CYP3A4 e CYP2D6). Metabólito ativo.',
     eficacia: 'Eficaz em rinite alérgica sazonal e perene. Início 1-3h.',
-    contraindicac: ['Hipersensibilidade'],
     gravidez: 'Categoria B.',
     lactacao: 'Compatível.',
     pediatria: 'Aprovada ≥2 anos.',
-    interacoes: ['inibidores_cyp3a4', 'alcool'],
-    efeitos_adversos: ['Cefaleia (2-3%)', 'Fadiga (1-2%)', 'Boca seca (1-2%)'],
+    interacoes: [
+      'inibidores_cyp3a4',
+      'alcool'
+    ],
+    efeitos_adversos: [
+      'Cefaleia (2-3%)',
+      'Fadiga (1-2%)',
+      'Boca seca (1-2%)'
+    ],
     monitorizacao: 'Sintomas. Sonolência.',
     custos: 'R$ 5-20/mês (genérico)',
     evidencias: 'FDA pediatric, ARIA guidelines'
   },
   {
     id: 'desloratadina',
+    originalId: 1026,
     nome: 'Desloratadina (Aerius) 0,5 mg/mL xarope ou 5 mg comp',
     classe: 'Alergia e corticoides',
     subclasse: 'Anti-histamínico H1 de 2ª geração (metabólito ativo da loratadina)',
-    status: 'usual',
-    concentracao: { valor: 0.5, unidade: 'mg/mL', base: 'desloratadina' },
-    idadeMin: 1,
-    idadeMax: 18,
-    indicacoes: ['Rinite alérgica', 'Urticária crônica', 'Dermatite atópica'],
+    indicacoes: [
+      'Rinite alérgica',
+      'Urticária crônica',
+      'Dermatite atópica'
+    ],
+    status: 'ok',
+    diferencial: 'Metabólito ativo da loratadina. Mais potente, dose menor. 1x/dia. Aprovada ≥1 ano.',
+    alertas: [
+      'Mínima sedação',
+      'Risco teórico de prolongamento QT em doses altas',
+      'Poucas interações'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'fda',
+      'who_emc'
+    ],
     regimens: [
       {
         rotulo: '1-5 anos',
         freq: '24/24h VO',
         duracao: 'Conforme necessidade',
-        dosePorKg: { fixo: 1.25, unit: 'mg/dia' }
+        tipo: 'fixo',
+        min: 1.25,
+        max: 1.25,
+        unidade: 'mg/dia',
+        tomas: 1
       },
       {
         rotulo: '6-11 anos',
         freq: '24/24h VO',
         duracao: 'Conforme necessidade',
-        dosePorKg: { fixo: 2.5, unit: 'mg/dia' }
+        tipo: 'fixo',
+        min: 2.5,
+        max: 2.5,
+        unidade: 'mg/dia',
+        tomas: 1
       },
       {
         rotulo: '≥12 anos',
         freq: '24/24h VO',
         duracao: 'Conforme necessidade',
-        dosePorKg: { fixo: 5, unit: 'mg/dia' }
+        tipo: 'fixo',
+        min: 5,
+        max: 5,
+        unidade: 'mg/dia',
+        tomas: 1
       }
     ],
-    alertas: ['Mínima sedação', 'Risco teórico de prolongamento QT em doses altas', 'Poucas interações'],
-    fontes: ['bulario_anvisa', 'fda', 'who_emc'],
-    diferencial: 'Metabólito ativo da loratadina. Mais potente, dose menor. 1x/dia. Aprovada ≥1 ano.',
+    conc: {
+      valor: 0.5,
+      unidade: 'mg/mL',
+      base: 'desloratadina'
+    },
+    idadeMinMeses: 12,
     mecanismo: 'Antagonista H1 seletivo.',
     pk: 'Biodisponibilidade 50%. Meia-vida 27h. Excreção renal (45%) e biliar.',
     eficacia: 'Eficaz em rinite alérgica.',
-    contraindicacoes: ['Hipersensibilidade'],
+    contraindicacoes: [
+      'Hipersensibilidade'
+    ],
     gravidez: 'Categoria C.',
     lactacao: 'Compatível.',
     pediatria: 'Aprovada ≥1 ano.',
-    interacoes: ['inibidores_cyp3a4'],
-    efeitos_adversos: ['Faringite (3-5%)', 'Fadiga (1-2%)', 'Boca seca (1-2%)'],
+    interacoes: [
+      'inibidores_cyp3a4'
+    ],
+    efeitos_adversos: [
+      'Faringite (3-5%)',
+      'Fadiga (1-2%)',
+      'Boca seca (1-2%)'
+    ],
     monitorizacao: 'Sintomas.',
     custos: 'R$ 10-30/mês (sem genérico)',
     evidencias: 'FDA pediatric, ARIA guidelines'
   },
   {
     id: 'fexofenadina',
+    originalId: 1027,
     nome: 'Fexofenadina (Allegra) 6 mg/mL susp ou 120/180 mg comp',
     classe: 'Alergia e corticoides',
     subclasse: 'Anti-histamínico H1 de 2ª geração (metabólito da terfenadina)',
-    status: 'usual',
-    concentracao: { valor: 6, unidade: 'mg/mL', base: 'fexofenadina' },
-    idadeMin: 6,
-    idadeMax: 18,
-    indicacoes: ['Rinite alérgica sazonal', 'Urticária crônica'],
+    indicacoes: [
+      'Rinite alérgica sazonal',
+      'Urticária crônica'
+    ],
+    status: 'ok',
+    diferencial: 'Anti-H1 com mínimo metabolismo hepático. Menos interações CYP.',
+    alertas: [
+      'Tomar com água (suco de grapefruit reduz absorção)',
+      'NÃO atravessa BHE (não causa sedação)',
+      'Mínimo metabolismo hepático'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'fda',
+      'who_emc'
+    ],
     regimens: [
       {
         rotulo: '6-11 anos',
         freq: '12/12h VO',
         duracao: 'Conforme necessidade',
-        dosePorKg: { fixo: 30, unit: 'mg 2x/dia' }
+        tipo: 'fixo',
+        min: 30,
+        max: 30,
+        unidade: 'mg/dose',
+        tomas: 2
       },
       {
         rotulo: '≥12 anos',
         freq: '12/12h VO',
         duracao: 'Conforme necessidade',
-        dosePorKg: { fixo: 60, unit: 'mg 2x/dia' }
+        tipo: 'fixo',
+        min: 60,
+        max: 60,
+        unidade: 'mg/dose',
+        tomas: 2
       }
     ],
-    alertas: ['Tomar com água (suco de grapefruit reduz absorção)', 'NÃO atravessa BHE (não causa sedação)', 'Mínimo metabolismo hepático'],
-    fontes: ['bulario_anvisa', 'fda', 'who_emc'],
-    diferencial: 'Anti-H1 com mínimo metabolismo hepático. Menos interações CYP.',
+    conc: {
+      valor: 6,
+      unidade: 'mg/mL',
+      base: 'fexofenadina'
+    },
+    idadeMinMeses: 72,
     mecanismo: 'Antagonista H1 seletivo, sem efeitos anticolinérgicos ou sedativos.',
     pk: 'Absorção rápida, biodisponibilidade reduzida por sucos. Meia-vida 14h. Mínimo metabolismo hepático. Excreção biliar (80%) e renal (11%).',
     eficacia: 'Eficaz em rinite alérgica. Início 1h.',
-    contraindicacoes: ['Hipersensibilidade'],
+    contraindicacoes: [
+      'Hipersensibilidade'
+    ],
     gravidez: 'Categoria C.',
     lactacao: 'Compatível.',
     pediatria: 'Aprovada ≥6 anos.',
-    interacoes: ['antiacidos_al_sucralfate', 'suco_grapefruit_maçã_laranja'],
-    efeitos_adversos: ['Cefaleia (2-3%)', 'Fadiga (1-2%)', 'Náusea (1-2%)'],
+    interacoes: [
+      'antiacidos_al_sucralfate',
+      'suco_grapefruit_maçã_laranja'
+    ],
+    efeitos_adversos: [
+      'Cefaleia (2-3%)',
+      'Fadiga (1-2%)',
+      'Náusea (1-2%)'
+    ],
     monitorizacao: 'Sintomas.',
     custos: 'R$ 15-40/mês (sem genérico)',
     evidencias: 'FDA pediatric, ARIA guidelines'
   },
-
-  // ========== DERMATOLÓGICOS TÓPICOS ==========
   {
     id: 'cetoconazol_creme',
+    originalId: 1028,
     nome: 'Cetoconazol creme 2% (Nizoral)',
     classe: 'Dermatológicos',
     subclasse: 'Antifúngico azólico tópico',
-    status: 'usual',
-    concentracao: { valor: 20, unidade: 'mg/g', base: 'cetoconazol' },
-    idadeMin: 0,
-    idadeMax: 18,
-    indicacoes: ['Dermatite seborreica', 'Tinea corporis/pedis/cruris', 'Pitiríase versicolor', 'Candidíase cutânea'],
-    regimens: [
-      { rotulo: 'Aplicar 1-2x/dia', freq: '12/12h ou 24/24h tópico', duracao: '2-4 semanas', dosePorKg: { fixo: 'Camada fina na área afetada' } }
+    indicacoes: [
+      'Dermatite seborreica',
+      'Tinea corporis/pedis/cruris',
+      'Pitiríase versicolor',
+      'Candidíase cutânea'
     ],
-    alertas: ['Evitar contato com olhos', 'Não usar em mucosas', 'Irritação local (rara)'],
-    fontes: ['bulario_anvisa', 'who_emc'],
+    status: 'ok',
     diferencial: 'Antifúngico tópico de amplo espectro. Baixo custo. Eficaz em dermatite seborreica.',
+    alertas: [
+      'Evitar contato com olhos',
+      'Não usar em mucosas',
+      'Irritação local (rara)'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc'
+    ],
+    regimens: [
+      {
+        rotulo: 'Aplicar 1-2x/dia',
+        freq: '12/12h ou 24/24h tópico',
+        duracao: '2-4 semanas',
+        tipo: 'local',
+        local: 'Camada fina na área afetada',
+        tomas: 2
+      }
+    ],
+    conc: {
+      valor: 20,
+      unidade: 'mg/g',
+      base: 'cetoconazol'
+    },
+    idadeMinMeses: 0,
     mecanismo: 'Inibe a 14-α-desmetilase fúngica, bloqueando síntese de ergosterol.',
     pk: 'Mínima absorção sistêmica (tópica).',
     eficacia: 'Excelente em tinea e dermatite seborreica.',
-    contraindicacoes: ['Hipersensibilidade'],
+    contraindicacoes: [
+      'Hipersensibilidade'
+    ],
     gravidez: 'Categoria C (tópica, mínima absorção).',
     lactacao: 'Tópica: compatível.',
     pediatria: 'Aprovado para todas as idades (tópico).',
-    interacoes: ['Nenhuma significativa (tópica)'],
-    efeitos_adversos: ['Irritação local (1-2%)', 'Prurido (1-2%)', 'Reação alérgica (rara)'],
+    interacoes: [
+      'Nenhuma significativa (tópica)'
+    ],
+    efeitos_adversos: [
+      'Irritação local (1-2%)',
+      'Prurido (1-2%)',
+      'Reação alérgica (rara)'
+    ],
     monitorizacao: 'Sintomas. Resolução clínica.',
     custos: 'R$ 8-25/tubo',
     evidencias: 'Cochrane 2014 (antifúngicos tópicos)'
   },
   {
     id: 'miconazol_creme',
+    originalId: 1029,
     nome: 'Miconazol creme 2% (Daktarin)',
     classe: 'Dermatológicos',
     subclasse: 'Antifúngico imidazólico tópico',
-    status: 'usual',
-    concentracao: { valor: 20, unidade: 'mg/g', base: 'miconazol' },
-    idadeMin: 0,
-    idadeMax: 18,
-    indicacoes: ['Tinea corporis/pedis/cruris', 'Candidíase cutânea', 'Pitiríase versicolor', 'Intertrigo'],
-    regimens: [
-      { rotulo: 'Aplicar 2x/dia', freq: '12/12h tópico', duracao: '2-4 semanas', dosePorKg: { fixo: 'Camada fina na área afetada' } }
+    indicacoes: [
+      'Tinea corporis/pedis/cruris',
+      'Candidíase cutânea',
+      'Pitiríase versicolor',
+      'Intertrigo'
     ],
-    alertas: ['Muito seguro em crianças', 'Sem interação com varfarina significativa (tópica)'],
-    fontes: ['bulario_anvisa', 'who_emc'],
+    status: 'ok',
     diferencial: 'Antifúngico tópico seguro e eficaz. Pode ser usado em lactentes (monilíase perineal).',
+    alertas: [
+      'Muito seguro em crianças',
+      'Sem interação com varfarina significativa (tópica)'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc'
+    ],
+    regimens: [
+      {
+        rotulo: 'Aplicar 2x/dia',
+        freq: '12/12h tópico',
+        duracao: '2-4 semanas',
+        tipo: 'local',
+        local: 'Camada fina na área afetada',
+        tomas: 2
+      }
+    ],
+    conc: {
+      valor: 20,
+      unidade: 'mg/g',
+      base: 'miconazol'
+    },
+    idadeMinMeses: 0,
     mecanismo: 'Inibe síntese de ergosterol fúngico.',
     pk: 'Mínima absorção sistêmica (tópica).',
     eficacia: 'Excelente em tinea e candidíase cutânea.',
-    contraindicacoes: ['Hipersensibilidade'],
+    contraindicacoes: [
+      'Hipersensibilidade'
+    ],
     gravidez: 'Categoria C (tópica).',
     lactacao: 'Tópica: compatível.',
     pediatria: 'Aprovado para todas as idades.',
-    interacoes: ['warfarin (sistêmica)'],
-    efeitos_adversos: ['Irritação local (1-2%)'],
+    interacoes: [
+      'warfarin (sistêmica)'
+    ],
+    efeitos_adversos: [
+      'Irritação local (1-2%)'
+    ],
     monitorizacao: 'Sintomas.',
     custos: 'R$ 6-20/tubo',
     evidencias: 'Cochrane 2014'
   },
   {
     id: 'permetrina_creme',
+    originalId: 1030,
     nome: 'Permetrina 1% ou 5% (Kwell, Nedax)',
     classe: 'Dermatológicos',
     subclasse: 'Ectoparasiticida (piretróide)',
-    status: 'usual',
-    concentracao: { valor: 50, unidade: 'mg/g', base: 'permetrina' },
-    idadeMin: 2,
-    idadeMax: 18,
-    indicacoes: ['Escabiose (sarna)', 'Pediculose (piolho)'],
+    indicacoes: [
+      'Escabiose (sarna)',
+      'Pediculose (piolho)'
+    ],
+    status: 'ok',
+    diferencial: '1ª linha para escabiose e pediculose. 5% é o mais eficaz. Segura em > 2 anos. Em < 2 anos, usar enxofre 5-10%.',
+    alertas: [
+      'Lavar roupas de cama e vestuário em água quente',
+      'Tratar contactantes',
+      'Pode causar prurido transitório (não significa falha terapêutica)'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
     regimens: [
       {
         rotulo: 'Escabiose (1% ou 5%)',
         freq: 'Aplicação única, repetir em 7-10 dias',
         duracao: '8-14h (overnight)',
-        dosePorKg: { fixo: 'Aplicar do pescoço aos pés, deixar 8-14h, lavar' }
+        tipo: 'local',
+        local: 'Aplicar do pescoço aos pés, deixar 8-14h, lavar'
       },
       {
         rotulo: 'Pediculose (1%)',
         freq: 'Aplicação única, repetir em 7-10 dias',
         duracao: '10 min',
-        dosePorKg: { fixo: 'Aplicar no cabelo, deixar 10 min, lavar' }
+        tipo: 'local',
+        local: 'Aplicar no cabelo, deixar 10 min, lavar'
       }
     ],
-    alertas: ['Lavar roupas de cama e vestuário em água quente', 'Tratar contactantes', 'Pode causar prurido transitório (não significa falha terapêutica)'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
-    diferencial: '1ª linha para escabiose e pediculose. 5% é o mais eficaz. Segura em > 2 anos. Em < 2 anos, usar enxofre 5-10%.',
+    conc: {
+      valor: 50,
+      unidade: 'mg/g',
+      base: 'permetrina'
+    },
+    idadeMinMeses: 24,
     mecanismo: 'Inseticida piretróide que paralisa o sistema nervoso do parasita.',
     pk: 'Mínima absorção dérmica (<2%).',
     eficacia: 'Cura 90-95% em 1-2 aplicações.',
-    contraindicacoes: ['Hipersensibilidade a piretróides', '< 2 meses (1%), < 2 anos (5%)'],
+    contraindicacoes: [
+      'Hipersensibilidade a piretróides',
+      '< 2 meses (1%), < 2 anos (5%)'
+    ],
     gravidez: 'Categoria B.',
     lactacao: 'Tópica: compatível.',
     pediatria: 'Aprovada ≥2 meses (1%) e ≥2 anos (5%).',
-    interacoes: ['Nenhuma significativa'],
-    efeitos_adversos: ['Prurido (10-15%, transitório)', 'Eritema (1-3%)', 'Formigamento (1-2%)'],
+    interacoes: [
+      'Nenhuma significativa'
+    ],
+    efeitos_adversos: [
+      'Prurido (10-15%, transitório)',
+      'Eritema (1-3%)',
+      'Formigamento (1-2%)'
+    ],
     monitorizacao: 'Resolução clínica. Prurido pode persistir 2-4 semanas.',
     custos: 'R$ 10-30/tubo',
     evidencias: 'Cochrane 2014, AAD 2019'
   },
   {
     id: 'sulfadiazina_prata',
+    originalId: 1031,
     nome: 'Sulfadiazina de prata 1% creme (Dermazine)',
     classe: 'Dermatológicos',
     subclasse: 'Antibacteriano tópico (sulfonamida + prata)',
-    status: 'usual',
-    concentracao: { valor: 10, unidade: 'mg/g', base: 'sulfadiazina de prata' },
-    idadeMin: 1,
-    idadeMax: 18,
-    indicacoes: ['Prevenção de infecção em queimaduras (2° grau)', 'Úlceras de pele', 'Feridas cirúrgicas'],
-    regimens: [
-      { rotulo: 'Aplicar 1x/dia', freq: '24/24h tópico', duracao: 'Conforme cicatrização', dosePorKg: { fixo: 'Camada fina (2-3 mm) na área afetada' } }
+    indicacoes: [
+      'Prevenção de infecção em queimaduras (2° grau)',
+      'Úlceras de pele',
+      'Feridas cirúrgicas'
     ],
-    alertas: ['Evitar em < 1 mês (risco de kernicterus)', 'Leucopenia transitória em uso extenso', 'Alergia a sulfonamidas (risco)'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
+    status: 'ok',
     diferencial: '1ª linha em prevenção de infecção em queimaduras. Amplo espectro (incluindo Pseudomonas).',
+    alertas: [
+      'Evitar em < 1 mês (risco de kernicterus)',
+      'Leucopenia transitória em uso extenso',
+      'Alergia a sulfonamidas (risco)'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
+    regimens: [
+      {
+        rotulo: 'Aplicar 1x/dia',
+        freq: '24/24h tópico',
+        duracao: 'Conforme cicatrização',
+        tipo: 'local',
+        local: 'Camada fina (2-3 mm) na área afetada',
+        tomas: 1
+      }
+    ],
+    conc: {
+      valor: 10,
+      unidade: 'mg/g',
+      base: 'sulfadiazina de prata'
+    },
+    idadeMinMeses: 12,
     mecanismo: 'Sulfonamida inibe dihidropteroato sintase; prata desnatura proteínas bacterianas.',
     pk: 'Absorção sistêmica pode ser significativa em áreas extensas.',
     eficacia: 'Excelente em queimaduras. Reduz infecção em 50-70%.',
-    contraindicacoes: ['Alergia a sulfonamidas', 'Recém-nascidos (kernicterus)', 'Gestação (3° trim)'],
+    contraindicacoes: [
+      'Alergia a sulfonamidas',
+      'Recém-nascidos (kernicterus)',
+      'Gestação (3° trim)'
+    ],
     gravidez: 'Contraindicada no 3° trim (kernicterus).',
     lactacao: 'Evitar.',
     pediatria: 'Aprovada ≥1 mês.',
-    interacoes: ['sulfonilureias', 'tiazidicos', 'fenitoina'],
-    efeitos_adversos: ['Leucopenia (3-5%, transitória)', 'Eritema (1-2%)', 'Prurido (1-2%)', 'Argiiria (uso crônico)'],
+    interacoes: [
+      'sulfonilureias',
+      'tiazidicos',
+      'fenitoina'
+    ],
+    efeitos_adversos: [
+      'Leucopenia (3-5%, transitória)',
+      'Eritema (1-2%)',
+      'Prurido (1-2%)',
+      'Argiiria (uso crônico)'
+    ],
     monitorizacao: 'Hemograma se uso extenso. Função renal.',
     custos: 'R$ 20-50/pote',
     evidencias: 'Cochrane 2014 (queimaduras)'
   },
   {
     id: 'acido_fusidico',
+    originalId: 1032,
     nome: 'Ácido fusídico creme 2% (Verutex)',
     classe: 'Dermatológicos',
     subclasse: 'Antibiótico tópico (fusidanos)',
-    status: 'usual',
-    concentracao: { valor: 20, unidade: 'mg/g', base: 'acido fusidico' },
-    idadeMin: 0,
-    idadeMax: 18,
-    indicacoes: ['Impetigo', 'Foliculite', 'Furúnculo', 'Infecção secundária de eczema', 'Queimaduras pequenas'],
-    regimens: [
-      { rotulo: 'Aplicar 2-3x/dia', freq: '8/8h ou 12/12h tópico', duracao: '7-14 dias', dosePorKg: { fixo: 'Camada fina na área afetada' } }
+    indicacoes: [
+      'Impetigo',
+      'Foliculite',
+      'Furúnculo',
+      'Infecção secundária de eczema',
+      'Queimaduras pequenas'
     ],
-    alertas: ['Resistência crescente a MRSA', 'Risco de seleção de estafilococos resistentes'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
+    status: 'ok',
     diferencial: 'Antibiótico tópico eficaz contra estafilococos (incluindo MRSA). 1ª linha em impetigo bolhoso.',
+    alertas: [
+      'Resistência crescente a MRSA',
+      'Risco de seleção de estafilococos resistentes'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
+    regimens: [
+      {
+        rotulo: 'Aplicar 2-3x/dia',
+        freq: '8/8h ou 12/12h tópico',
+        duracao: '7-14 dias',
+        tipo: 'local',
+        local: 'Camada fina na área afetada',
+        tomas: 3
+      }
+    ],
+    conc: {
+      valor: 20,
+      unidade: 'mg/g',
+      base: 'acido fusidico'
+    },
+    idadeMinMeses: 0,
     mecanismo: 'Inibe a síntese proteica bacteriana ao se ligar ao fator de elongação G (EF-G).',
     pk: 'Mínima absorção dérmica (tópica).',
     eficacia: 'Excelente em impetigo e infecções cutâneas por S. aureus.',
-    contraindicacoes: ['Hipersensibilidade'],
+    contraindicacoes: [
+      'Hipersensibilidade'
+    ],
     gravidez: 'Categoria C.',
     lactacao: 'Tópica: compatível.',
     pediatria: 'Aprovado para todas as idades.',
-    interacoes: ['Nenhuma significativa'],
-    efeitos_adversos: ['Irritação local (1-2%)', 'Prurido (1-2%)', 'Rash (1%)'],
+    interacoes: [
+      'Nenhuma significativa'
+    ],
+    efeitos_adversos: [
+      'Irritação local (1-2%)',
+      'Prurido (1-2%)',
+      'Rash (1%)'
+    ],
     monitorizacao: 'Resolução clínica.',
     custos: 'R$ 15-35/tubo',
     evidencias: 'Cochrane 2012, NICE 2017'
   },
-
-  // ========== ANTICONCEPCIONAIS ==========
   {
     id: 'levonorgestrel',
+    originalId: 1033,
     nome: 'Levonorgestrel 0,75 mg (Pilula do dia seguinte)',
     classe: 'Hormônios',
     subclasse: 'Progestagênio',
-    status: 'usual',
-    concentracao: { valor: 0.75, unidade: 'mg', base: 'levonorgestrel' },
-    idadeMin: 0,
-    idadeMax: 18,
-    indicacoes: ['Anticoncepção de emergência (até 72h, idealmente < 24h)'],
+    indicacoes: [
+      'Anticoncepção de emergência (até 72h, idealmente < 24h)'
+    ],
+    status: 'ok',
+    diferencial: 'Anticoncepção de emergência de 1ª linha. Eficaz em até 95% se usado em 24h. Disponível sem receita para maiores de 18.',
+    alertas: [
+      'Menos eficaz após 72h',
+      'NÃO substitui método contraceptivo regular',
+      'NÃO usar como método regular (usar preservativo + DIU)'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'sbp_adolescente'
+    ],
     regimens: [
       {
         rotulo: 'Anticoncepção de emergência',
         freq: 'Dose única (2 comps juntos) ou 1+1 em 12h',
         duracao: '-',
-        dosePorKg: { fixo: 1.5, unit: 'mg dose única' }
+        tipo: 'fixo',
+        min: 1.5,
+        max: 1.5,
+        unidade: 'mg/dose',
+        tomas: 1
       }
     ],
-    alertas: ['Menos eficaz após 72h', 'NÃO substitui método contraceptivo regular', 'NÃO usar como método regular (usar preservativo + DIU)'],
-    fontes: ['bulario_anvisa', 'who_emc', 'sbp_adolescente'],
-    diferencial: 'Anticoncepção de emergência de 1ª linha. Eficaz em até 95% se usado em 24h. Disponível sem receita para maiores de 18.',
+    conc: {
+      valor: 0.75,
+      unidade: 'mg',
+      base: 'levonorgestrel'
+    },
+    idadeMinMeses: 0,
     mecanismo: 'Progestagênio que inibe ou retarda a ovulação. NÃO é abortivo.',
     pk: 'Absorção rápida, biodisponibilidade 100%. Meia-vida 24-32h. Excreção renal e biliar.',
     eficacia: '95% em até 24h. 85% em 24-48h. 58% em 48-72h.',
-    contraindicacoes: ['Gestação confirmada', 'Hipersensibilidade'],
+    contraindicacoes: [
+      'Gestação confirmada',
+      'Hipersensibilidade'
+    ],
     gravidez: 'Contraindicado (já existe gravidez).',
     lactacao: 'Compatível.',
     pediatria: 'Pode ser usado em adolescentes pós-menarca. Acompanhamento confidencial.',
-    interacoes: ['rifampicina', 'anticonvulsivantes', 'erva_sao_joao'],
-    efeitos_adversos: ['Náusea (15-20%)', 'Vômito (5-10%)', 'Cefaleia (5-10%)', 'Tontura (3-5%)', 'Sangramento irregular (10-15%)'],
+    interacoes: [
+      'rifampicina',
+      'anticonvulsivantes',
+      'erva_sao_joao'
+    ],
+    efeitos_adversos: [
+      'Náusea (15-20%)',
+      'Vômito (5-10%)',
+      'Cefaleia (5-10%)',
+      'Tontura (3-5%)',
+      'Sangramento irregular (10-15%)'
+    ],
     monitorizacao: 'Menstruação subsequente. Se atraso > 7 dias, fazer teste de gravidez.',
     custos: 'R$ 5-25 (genérico)',
     evidencias: 'WHO 2018, FDA OTC 2013'
   },
-
-  // ========== AAS ==========
   {
     id: 'aas',
+    originalId: 1034,
     nome: 'AAS (Ácido Acetilsalicílico) 100 mg ou 500 mg comp',
     classe: 'Analgésicos, antitérmicos e AINEs',
     subclasse: 'Salicilato',
+    indicacoes: [
+      'Antiagregante plaquetário (100 mg/dia)',
+      'Antitérmico/analgésico (500 mg) - adolescentes',
+      'Doença de Kawasaki'
+    ],
     status: 'restrito',
-    concentracao: { valor: 100, unidade: 'mg', base: 'AAS' },
-    idadeMin: 12,
-    idadeMax: 18,
-    indicacoes: ['Antiagregante plaquetário (100 mg/dia)', 'Antitérmico/analgésico (500 mg) - adolescentes', 'Doença de Kawasaki'],
+    diferencial: 'Único AINE com uso em Kawasaki. Antitérmico clássico (mas contraindicado em < 12 anos pelo risco de Reye).',
+    alertas: [
+      'SÍNDROME DE REYE em < 12 anos com viroses (influenza, varicela)',
+      'Gastrotoxicidade',
+      'NÃO usar antitérmico em < 12 anos'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'aha',
+      'bnfc'
+    ],
     regimens: [
       {
         rotulo: 'Antiagregante (100 mg)',
         freq: '24/24h VO',
         duracao: 'Crônico',
-        dosePorKg: { min: 2, max: 5, unit: 'mg/kg/dia', divisor: 1, freq: '24/24h' }
+        tipo: 'dose',
+        min: 2,
+        max: 5,
+        unidade: 'mg/kg/dia',
+        tomas: 1
       },
       {
         rotulo: 'Doença de Kawasaki (aguda)',
         freq: '6/6h VO (com alimento)',
         duracao: '14 dias',
-        dosePorKg: { min: 80, max: 100, unit: 'mg/kg/dia', divisor: 4, freq: '6/6h' }
+        tipo: 'dose',
+        min: 80,
+        max: 100,
+        unidade: 'mg/kg/dia',
+        tomas: 4
       },
       {
         rotulo: 'Doença de Kawasaki (manutenção)',
         freq: '24/24h VO',
         duracao: '6-8 semanas',
-        dosePorKg: { fixo: 3, max: 5, unit: 'mg/kg/dia' }
+        tipo: 'fixo',
+        min: 3,
+        max: 5,
+        unidade: 'mg/kg/dia',
+        tomas: 1
       }
     ],
-    alertas: ['SÍNDROME DE REYE em < 12 anos com viroses (influenza, varicela)', 'Gastrotoxicidade', 'NÃO usar antitérmico em < 12 anos'],
-    fontes: ['bulario_anvisa', 'who_emc', 'aha', 'bnfc'],
-    diferencial: 'Único AINE com uso em Kawasaki. Antitérmico clássico (mas contraindicado em < 12 anos pelo risco de Reye).',
+    conc: {
+      valor: 100,
+      unidade: 'mg',
+      base: 'AAS'
+    },
+    idadeMinMeses: 144,
     mecanismo: 'Inibe COX-1 e COX-2 irreversivelmente (acetilação). Antitérmico, analgésico, antiagregante.',
     pk: 'Absorção rápida, biodisponibilidade 80-100%. Meia-vida 3-6h (dose baixa) ou até 30h (dose alta). Metabolismo hepático. Excreção renal.',
     eficacia: 'Excelente como antiagregante. Em Kawasaki, reduz aneurismas coronarianos em 70-80%.',
-    contraindicacoes: ['< 12 anos com virose (Reye)', 'Úlcera ativa', 'Hemofilia', 'Gestação (3° trim)'],
+    contraindicacoes: [
+      '< 12 anos com virose (Reye)',
+      'Úlcera ativa',
+      'Hemofilia',
+      'Gestação (3° trim)'
+    ],
     gravidez: 'Categoria D (1°/2° trim), X (3° trim).',
     lactacao: 'Excreção no leite. Usar com cautela.',
     pediatria: 'APENAS em > 12 anos como antitérmico, ou em Kawasaki. Evitar em < 12 anos.',
-    interacoes: ['anticoagulantes', 'ieca', 'diuréticos', 'metotrexato', 'varfarina', 'ibuprofeno'],
-    efeitos_adversos: ['Dor epigástrica (5-10%)', 'Sangramento GI (1-3%)', 'Tinnitus (toxicidade)', 'Reação alérgica (1-2%)'],
+    interacoes: [
+      'anticoagulantes',
+      'ieca',
+      'diuréticos',
+      'metotrexato',
+      'varfarina',
+      'ibuprofeno'
+    ],
+    efeitos_adversos: [
+      'Dor epigástrica (5-10%)',
+      'Sangramento GI (1-3%)',
+      'Tinnitus (toxicidade)',
+      'Reação alérgica (1-2%)'
+    ],
     monitorizacao: 'Hemograma. Função renal. Sangramento.',
     custos: 'R$ 2-10/mês',
     evidencias: 'AHA Kawasaki 2017, WHO 2018'
   },
-
-  // ========== ANTIFÚNGICOS ORAIS ==========
   {
     id: 'fluconazol',
+    originalId: 1035,
     nome: 'Fluconazol (Diflucan) 50 mg / 100 mg / 150 mg comp ou 50 mg/5 mL susp',
     classe: 'Antifúngicos',
     subclasse: 'Azol (triazólico)',
-    status: 'usual',
-    concentracao: { valor: 50, unidade: 'mg/5mL', base: 'fluconazol' },
-    idadeMin: 0,
-    idadeMax: 18,
-    indicacoes: ['Candidíase oral/esofágica', 'Candidíase vaginal (adolescentes)', 'Criptococose', 'Profilaxia em imunossuprimidos', 'Candidíase neonatal'],
+    indicacoes: [
+      'Candidíase oral/esofágica',
+      'Candidíase vaginal (adolescentes)',
+      'Criptococose',
+      'Profilaxia em imunossuprimidos',
+      'Candidíase neonatal'
+    ],
+    status: 'ok',
+    diferencial: 'Antifúngico de 1ª linha para Candida. Excelente penetração em líquor. Pode ser usado em neonatos.',
+    alertas: [
+      'Hepatotoxicidade (rara)',
+      'Prolongamento QT (dose-dependente)',
+      'Síndrome de Stevens-Johnson (rara)'
+    ],
+    fontes: [
+      'bulario_anvisa',
+      'who_emc',
+      'bnfc'
+    ],
     regimens: [
       {
         rotulo: 'Candidíase neonatal (< 1 mês)',
         freq: '24/24h ou 48/48h IV/VO',
         duracao: 'Conforme resposta',
-        dosePorKg: { min: 6, max: 12, unit: 'mg/kg/dose', divisor: 1, freq: '24-72h' }
+        tipo: 'dose',
+        min: 6,
+        max: 12,
+        unidade: 'mg/kg/dose',
+        tomas: 1
       },
       {
         rotulo: 'Candidíase oral (≥ 1 mês)',
         freq: '24/24h VO',
         duracao: '7-14 dias',
-        dosePorKg: { min: 3, max: 6, unit: 'mg/kg/dia', divisor: 1, freq: '24/24h' }
+        tipo: 'dose',
+        min: 3,
+        max: 6,
+        unidade: 'mg/kg/dia',
+        tomas: 1
       },
       {
         rotulo: 'Candidíase esofágica',
         freq: '24/24h VO',
         duracao: '14-21 dias',
-        dosePorKg: { min: 6, max: 12, unit: 'mg/kg/dia', divisor: 1, freq: '24/24h' }
+        tipo: 'dose',
+        min: 6,
+        max: 12,
+        unidade: 'mg/kg/dia',
+        tomas: 1
       }
     ],
-    alertas: ['Hepatotoxicidade (rara)', 'Prolongamento QT (dose-dependente)', 'Síndrome de Stevens-Johnson (rara)'],
-    fontes: ['bulario_anvisa', 'who_emc', 'bnfc'],
-    diferencial: 'Antifúngico de 1ª linha para Candida. Excelente penetração em líquor. Pode ser usado em neonatos.',
+    conc: {
+      valor: 50,
+      unidade: 'mg/5mL',
+      base: 'fluconazol'
+    },
+    idadeMinMeses: 0,
     mecanismo: 'Inibe 14-α-desmetilase fúngica, bloqueando síntese de ergosterol.',
     pk: 'Biodisponibilidade >90%. Meia-vida 20-50h (longa). Excreção renal (80%) inalterada.',
     eficacia: 'Excelente para Candida albicans e tropicalis. Resistência em C. krusei.',
-    contraindicacoes: ['Hipersensibilidade', 'Gestação (dose alta)', 'QT longo'],
+    contraindicacoes: [
+      'Hipersensibilidade',
+      'Gestação (dose alta)',
+      'QT longo'
+    ],
     gravidez: 'Categoria C (dose única vaginal: segura).',
     lactacao: 'Compatível.',
     pediatria: 'Aprovado para RN. Suspensão oral é bem tolerada.',
-    interacoes: ['varfarina', 'ciclosporina', 'tacrolimo', 'rifampicina', 'amiodarona', 'estatinas'],
-    efeitos_adversos: ['Náusea (3-7%)', 'Cefaleia (2-5%)', 'Dor abdominal (2-3%)', 'Diarreia (2-3%)', 'Hepatotoxicidade (rara)'],
+    interacoes: [
+      'varfarina',
+      'ciclosporina',
+      'tacrolimo',
+      'rifampicina',
+      'amiodarona',
+      'estatinas'
+    ],
+    efeitos_adversos: [
+      'Náusea (3-7%)',
+      'Cefaleia (2-5%)',
+      'Dor abdominal (2-3%)',
+      'Diarreia (2-3%)',
+      'Hepatotoxicidade (rara)'
+    ],
     monitorizacao: 'TGO/TGP. Função renal. ECG se fatores de risco.',
     custos: 'R$ 8-30/mês (genérico)',
     evidencias: 'IDSA 2016, WHO 2018'
   }
-];
+];;
 
 // Total: ~35 medicamentos adicionados
 
@@ -21174,7 +22484,7 @@ function showPaywall(feature, customMessage) {
     bulas: {
       icon: '📜',
       title: 'Bulas oficiais ANVISA bloqueadas',
-      desc: 'Acesse bulas oficiais completas, com posologia detalhada, contraindicações e RAMs para os 61 medicamentos.',
+      desc: 'Acesse bulas oficiais completas, com posologia detalhada, contraindicações e RAMs para os 97 medicamentos.',
       cta: 'Desbloquear bulas'
     },
     historico: {
@@ -21910,7 +23220,7 @@ function initPlausible(domain) {
       'tabFluxos': 'Fluxogramas',
       'tabAvancadas': 'Calculadoras Avançadas',
       'tabComparador': 'Comparador de Classes',
-      'tabCasos': 'Casos Clínicos',
+      'tabCasos': 'Cursos',
       'tabInteracoes': 'Interações',
       'tabVisual': 'Aprendizado Visual',
       'tabTabPrescricao': 'Prescrição'
