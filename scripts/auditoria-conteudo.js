@@ -69,8 +69,18 @@ for (const f of htmls) {
   const c = fs.readFileSync(path.join(SITE, f), 'utf8');
   const lit = extrairArray(c, 'meds');
   if (!lit) { add('ALTO', 'dados', f + ': array meds nao encontrado'); continue; }
-  const arr = avaliar(lit);
+  let arr = avaliar(lit);
   if (arr.__erro) { add('ALTO', 'dados', f + ': array meds nao avaliavel', { erro: arr.__erro.slice(0, 120) }); continue; }
+
+  // o build concatena MEDS_DROGARIA em window.meds no runtime: contar tambem
+  const litExtra = extrairArray(c, 'MEDS_DROGARIA');
+  if (litExtra) {
+    const extra = avaliar(litExtra);
+    if (Array.isArray(extra)) {
+      const jaTem = new Set(arr.map((m) => m.id));
+      arr = arr.concat(extra.filter((m) => !jaTem.has(m.id)));
+    }
+  }
   medsPorArquivo[f] = arr;
 
   const ids = arr.map((m) => m.id);
