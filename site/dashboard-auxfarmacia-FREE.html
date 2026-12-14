@@ -8163,7 +8163,7 @@ textarea:focus-visible {
 <header class="site-header">
   <div class="site-header-inner">
     <!-- LOGO (clicavel, vai pro topo) -->
-    <a href="#" onclick="event.preventDefault(); window.scrollTo({top:0, behavior:'smooth'});" class="site-logo">
+    <a href="#" role="button" onclick="event.preventDefault(); window.scrollTo({top:0, behavior:'smooth'});" class="site-logo">
       <div class="site-logo-icon">Rx</div>
     </a>
 
@@ -8228,16 +8228,16 @@ textarea:focus-visible {
       <a href="#tabConta" class="site-drawer-item" onclick="event.preventDefault(); activateTabById('tabConta'); scrollToTabs(); closeSiteDrawer();">
         <span class="site-drawer-icon">⚙️</span> Configurações
       </a>
-      <a href="#" class="site-drawer-item" onclick="event.preventDefault(); closeSiteDrawer(); if (typeof showHistorico === 'function') showHistorico();">
+      <a href="#" role="button" class="site-drawer-item" onclick="event.preventDefault(); closeSiteDrawer(); if (typeof showHistorico === 'function') showHistorico();">
         <span class="site-drawer-icon">📂</span> Histórico
       </a>
-      <a href="#" class="site-drawer-item" onclick="event.preventDefault(); closeSiteDrawer(); if (typeof showPlansModal === 'function') showPlansModal();">
+      <a href="#" role="button" class="site-drawer-item" onclick="event.preventDefault(); closeSiteDrawer(); if (typeof showPlansModal === 'function') showPlansModal();">
         <span class="site-drawer-icon">⬆️</span> Fazer Upgrade
       </a>
       <a href="admin.html" class="site-drawer-item" id="siteDrawerAdmin" style="display:none;">
         <span class="site-drawer-icon">🔧</span> Painel Admin
       </a>
-      <a href="#" class="site-drawer-item site-drawer-logout" onclick="event.preventDefault(); closeSiteDrawer(); doLogout();">
+      <a href="#" role="button" class="site-drawer-item site-drawer-logout" onclick="event.preventDefault(); closeSiteDrawer(); doLogout();">
         <span class="site-drawer-icon">🚪</span> Sair
       </a>
     </div>
@@ -8312,7 +8312,7 @@ textarea:focus-visible {
     </div>
     <div class="site-account-section">
       <div class="site-account-section-title">Conta</div>
-      <a href="#" class="site-account-item" onclick="event.preventDefault(); showAccountProfile();">
+      <a href="#" role="button" class="site-account-item" onclick="event.preventDefault(); showAccountProfile();">
         <div class="site-account-item-icon">👤</div>
         <div class="site-account-item-text">
           <div class="site-account-item-title">Meu Perfil</div>
@@ -8320,7 +8320,7 @@ textarea:focus-visible {
         </div>
         <div class="site-account-item-arrow">›</div>
       </a>
-      <a href="#" class="site-account-item" onclick="event.preventDefault(); showAccountPassword();">
+      <a href="#" role="button" class="site-account-item" onclick="event.preventDefault(); showAccountPassword();">
         <div class="site-account-item-icon">🔑</div>
         <div class="site-account-item-text">
           <div class="site-account-item-title">Senha e Segurança</div>
@@ -8331,7 +8331,7 @@ textarea:focus-visible {
     </div>
     <div class="site-account-section">
       <div class="site-account-section-title">Assinatura</div>
-      <a href="#" class="site-account-item" onclick="event.preventDefault(); showAccountPlan();">
+      <a href="#" role="button" class="site-account-item" onclick="event.preventDefault(); showAccountPlan();">
         <div class="site-account-item-icon">💎</div>
         <div class="site-account-item-text">
           <div class="site-account-item-title">Mudar Plano</div>
@@ -8339,7 +8339,7 @@ textarea:focus-visible {
         </div>
         <div class="site-account-item-arrow">›</div>
       </a>
-      <a href="#" class="site-account-item" onclick="event.preventDefault(); showAccountBilling();">
+      <a href="#" role="button" class="site-account-item" onclick="event.preventDefault(); showAccountBilling();">
         <div class="site-account-item-icon">💳</div>
         <div class="site-account-item-text">
           <div class="site-account-item-title">Pagamentos</div>
@@ -8347,7 +8347,7 @@ textarea:focus-visible {
         </div>
         <div class="site-account-item-arrow">›</div>
       </a>
-      <a href="#" class="site-account-item" onclick="event.preventDefault(); showAccountLicense();">
+      <a href="#" role="button" class="site-account-item" onclick="event.preventDefault(); showAccountLicense();">
         <div class="site-account-item-icon">🎫</div>
         <div class="site-account-item-text">
           <div class="site-account-item-title">Licença</div>
@@ -8368,7 +8368,7 @@ textarea:focus-visible {
           <span class="site-account-device-current">ATUAL</span>
         </div>
       </div>
-      <a href="#" class="site-account-item" onclick="event.preventDefault(); showAccountDevices();" style="margin-top:6px;">
+      <a href="#" role="button" class="site-account-item" onclick="event.preventDefault(); showAccountDevices();" style="margin-top:6px;">
         <div class="site-account-item-icon">📱</div>
         <div class="site-account-item-text">
           <div class="site-account-item-title">Gerenciar dispositivos</div>
@@ -22307,7 +22307,7 @@ function renderActivationModal() {
           <p class="activation-hint">
             <span class="hint-icon">💡</span>
             Não tem uma chave? <a href="landing.html" target="_blank" rel="noopener noreferrer">Adquira aqui</a> ou veja os
-            <a href="#" onclick="showDemoKeys(event)">códigos de demonstração</a>.
+            <a href="#" role="button" onclick="showDemoKeys(event)">códigos de demonstração</a>.
           </p>
         </div>
 
@@ -28733,6 +28733,18 @@ function updateAccountDisplay() {
   
   updateUserStats();
 }
+</script>
+
+<script>
+/* <a href="#"> acionados por JS: Enter funciona nativamente, Espaco nao. */
+document.addEventListener('keydown', function (e) {
+  if (e.key !== ' ' && e.code !== 'Space') return;
+  var el = e.target;
+  if (el && el.getAttribute && el.getAttribute('role') === 'button' && el.tagName === 'A') {
+    e.preventDefault();
+    el.click();
+  }
+});
 </script>
 </body>
 </html>
