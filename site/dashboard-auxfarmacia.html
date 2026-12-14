@@ -8229,14 +8229,14 @@ textarea:focus-visible {
 <!-- ========== SITE HEADER FIXO ========== -->
 <header class="site-header">
   <div class="site-header-inner">
-    <a href="#" onclick="event.preventDefault(); window.scrollTo({top: 0, behavior: 'smooth'});" class="site-logo">
+    <a href="#" role="button" onclick="event.preventDefault(); window.scrollTo({top: 0, behavior: 'smooth'});" class="site-logo">
       <div class="site-logo-icon">Rx</div>
       <span>Auxílio Farmácia</span>
     </a>
 
     <nav class="site-nav">
       <a href="#tabPosologia" onclick="event.preventDefault(); document.getElementById('tabPosologia') && activateTabById('tabPosologia'); scrollToTabs();">Recursos</a>
-      <a href="#" onclick="event.preventDefault(); if (typeof showPlansModal === 'function') showPlansModal(); else window.location.href='checkout.html';">Planos</a>
+      <a href="#" role="button" onclick="event.preventDefault(); if (typeof showPlansModal === 'function') showPlansModal(); else window.location.href='checkout.html';">Planos</a>
       <a href="ajuda.html" target="_blank" rel="noopener noreferrer">Ajuda</a>
       <a href="dashboard-auxfarmacia.html" class="active">Dashboard</a>
       <span class="site-plan-badge" id="sitePlanBadge">FREE</span>
@@ -8264,7 +8264,7 @@ textarea:focus-visible {
     </div>
     <div class="site-account-section">
       <div class="site-account-section-title">Conta</div>
-      <a href="#" class="site-account-item" onclick="event.preventDefault(); showAccountProfile();">
+      <a href="#" role="button" class="site-account-item" onclick="event.preventDefault(); showAccountProfile();">
         <div class="site-account-item-icon">👤</div>
         <div class="site-account-item-text">
           <div class="site-account-item-title">Meu Perfil</div>
@@ -8272,7 +8272,7 @@ textarea:focus-visible {
         </div>
         <div class="site-account-item-arrow">›</div>
       </a>
-      <a href="#" class="site-account-item" onclick="event.preventDefault(); showAccountPassword();">
+      <a href="#" role="button" class="site-account-item" onclick="event.preventDefault(); showAccountPassword();">
         <div class="site-account-item-icon">🔑</div>
         <div class="site-account-item-text">
           <div class="site-account-item-title">Senha e Segurança</div>
@@ -8283,7 +8283,7 @@ textarea:focus-visible {
     </div>
     <div class="site-account-section">
       <div class="site-account-section-title">Assinatura</div>
-      <a href="#" class="site-account-item" onclick="event.preventDefault(); showAccountPlan();">
+      <a href="#" role="button" class="site-account-item" onclick="event.preventDefault(); showAccountPlan();">
         <div class="site-account-item-icon">💎</div>
         <div class="site-account-item-text">
           <div class="site-account-item-title">Mudar Plano</div>
@@ -8291,7 +8291,7 @@ textarea:focus-visible {
         </div>
         <div class="site-account-item-arrow">›</div>
       </a>
-      <a href="#" class="site-account-item" onclick="event.preventDefault(); showAccountBilling();">
+      <a href="#" role="button" class="site-account-item" onclick="event.preventDefault(); showAccountBilling();">
         <div class="site-account-item-icon">💳</div>
         <div class="site-account-item-text">
           <div class="site-account-item-title">Pagamentos</div>
@@ -8299,7 +8299,7 @@ textarea:focus-visible {
         </div>
         <div class="site-account-item-arrow">›</div>
       </a>
-      <a href="#" class="site-account-item" onclick="event.preventDefault(); showAccountLicense();">
+      <a href="#" role="button" class="site-account-item" onclick="event.preventDefault(); showAccountLicense();">
         <div class="site-account-item-icon">🎫</div>
         <div class="site-account-item-text">
           <div class="site-account-item-title">Licença</div>
@@ -8320,7 +8320,7 @@ textarea:focus-visible {
           <span class="site-account-device-current">ATUAL</span>
         </div>
       </div>
-      <a href="#" class="site-account-item" onclick="event.preventDefault(); showAccountDevices();" style="margin-top:6px;">
+      <a href="#" role="button" class="site-account-item" onclick="event.preventDefault(); showAccountDevices();" style="margin-top:6px;">
         <div class="site-account-item-icon">📱</div>
         <div class="site-account-item-text">
           <div class="site-account-item-title">Gerenciar dispositivos</div>
@@ -13914,7 +13914,7 @@ function renderActivationModal() {
           <p class="activation-hint">
             <span class="hint-icon">💡</span>
             Não tem uma chave? <a href="landing.html" target="_blank" rel="noopener noreferrer">Adquira aqui</a> ou veja os
-            <a href="#" onclick="showDemoKeys(event)">códigos de demonstração</a>.
+            <a href="#" role="button" onclick="showDemoKeys(event)">códigos de demonstração</a>.
           </p>
         </div>
 
@@ -14615,7 +14615,7 @@ setTimeout(() => {
     <div class="site-footer-col">
       <h4>Produto</h4>
       <a href="#tabPosologia" onclick="event.preventDefault(); activateTabById('tabPosologia'); scrollToTabs();">Recursos</a>
-      <a href="#" onclick="event.preventDefault(); if (typeof showPlansModal === 'function') showPlansModal(); else window.location.href='checkout.html';">Planos</a>
+      <a href="#" role="button" onclick="event.preventDefault(); if (typeof showPlansModal === 'function') showPlansModal(); else window.location.href='checkout.html';">Planos</a>
       <a href="ajuda.html" target="_blank" rel="noopener noreferrer">Ajuda</a>
       <a href="dashboard-auxfarmacia.html">Dashboard</a>
     </div>
@@ -21565,5 +21565,17 @@ document.addEventListener('keydown', function(e) {
   }
 });
 
+
+<script>
+/* <a href="#"> acionados por JS: Enter funciona nativamente, Espaco nao. */
+document.addEventListener('keydown', function (e) {
+  if (e.key !== ' ' && e.code !== 'Space') return;
+  var el = e.target;
+  if (el && el.getAttribute && el.getAttribute('role') === 'button' && el.tagName === 'A') {
+    e.preventDefault();
+    el.click();
+  }
+});
+</script>
 </body>
 </html>
