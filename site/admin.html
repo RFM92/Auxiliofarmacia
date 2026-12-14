@@ -688,6 +688,7 @@ textarea:focus-visible {
 
   <!-- MAIN -->
   <main class="main" id="conteudo-principal">
+<div id="bannerDemo" role="status" style="display:none;margin:0 0 16px;padding:12px 16px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.4);border-left:4px solid #f59e0b;border-radius:8px;color:#fde68a;font-size:13px;line-height:1.6;"><strong>Modo demonstração:</strong> o backend não respondeu, então os dados abaixo são exemplos fixos (não são usuários nem pagamentos reais). Assim que a API estiver no ar, esta tela passa a mostrar os dados verdadeiros.</div>
 
     <!-- TOPBAR -->
     <div class="topbar">
@@ -1352,6 +1353,8 @@ async function doLogin(e) {
   localStorage.setItem('auxf_admin_token', AUTH_TOKEN);
   showApp();
   toast('Modo demo (backend offline)', 'info');
+  var bd = document.getElementById('bannerDemo');
+  if (bd) bd.style.display = 'block';
 }
 
 function showApp() {
